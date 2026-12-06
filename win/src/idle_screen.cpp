@@ -6,6 +6,7 @@
 #include "app.h"
 #include "common.h"
 #include "proxy.h"
+#include "theme.h"
 #include "idle_screen.h"
 #include "version_generated.h"
 
@@ -51,43 +52,43 @@ void PaintIdleScreen(HDC dc, const RECT& rc) {
   int y = rc.top + (rc.bottom - rc.top) / 4;
   RECT line{cx - 380, y, cx + 380, y + 80};
 
-  DrawCentered(dc, &line, L"finnPhone", g_app.font_big, RGB(238, 238, 242));
+  DrawCentered(dc, &line, L"finnPhone", g_app.font_big, theme::kText);
   y += MulDiv(46, (int)g_app.dpi, 96);
 
   line = {cx - 380, y, cx + 380, y + 30};
   DrawCentered(dc, &line, FINNPHONE_VERSION_WIDE, g_app.font_small,
-               RGB(130, 130, 140));
+               theme::kMuted);
   y += MulDiv(28, (int)g_app.dpi, 96);
 
   if (live) {
     line = {cx - 480, y, cx + 480, y + 40};
     DrawCentered(dc, &line, L"Connected to " + fp::Utf8ToWide(device),
-                 g_app.font_big, RGB(120, 210, 150));
+                 g_app.font_big, theme::kSuccess);
     y += MulDiv(50, (int)g_app.dpi, 96);
     line = {cx - 480, y, cx + 480, y + 30};
     DrawCentered(dc, &line, L"Waiting for the picture\u2026", g_app.font_small,
-                 RGB(150, 150, 160));
+                 theme::kMuted);
   } else {
     line = {cx - 480, y, cx + 480, y + 30};
-    DrawCentered(dc, &line, L"PIN", g_app.font_small, RGB(150, 150, 160));
+    DrawCentered(dc, &line, L"PIN", g_app.font_small, theme::kMuted);
     y += MulDiv(22, (int)g_app.dpi, 96);
 
     line = {cx - 480, y, cx + 480, y + 90};
     DrawCentered(dc, &line, fp::Utf8ToWide(g_app.settings.pin), g_app.font_big,
-                 RGB(120, 210, 150));
+                 theme::kSuccess);
     y += MulDiv(58, (int)g_app.dpi, 96);
 
     line = {cx - 480, y, cx + 480, y + 30};
     DrawCentered(dc, &line, L"This computer: " + ComputerNameWide(),
-                 g_app.font_small, RGB(200, 200, 210));
+                 g_app.font_small, theme::kText);
     y += MulDiv(34, (int)g_app.dpi, 96);
 
     fp::AdbState adb = fp::AdbSnapshot();
     if (!adb.message.empty()) {
       line = {cx - 520, y, cx + 520, y + 30};
-      COLORREF colour = RGB(150, 150, 160);
-      if (adb.status == "ready") colour = RGB(120, 210, 150);
-      if (adb.status == "unauthorized") colour = RGB(230, 190, 110);
+      COLORREF colour = theme::kMuted;
+      if (adb.status == "ready") colour = theme::kSuccess;
+      if (adb.status == "unauthorized") colour = theme::kWarning;
       DrawCentered(dc, &line, fp::Utf8ToWide(adb.message), g_app.font_small,
                    colour);
       y += MulDiv(34, (int)g_app.dpi, 96);
@@ -98,7 +99,7 @@ void PaintIdleScreen(HDC dc, const RECT& rc) {
       std::wstring stats =
           L"Through the computer: " + FormatBytes(fp::ProxyBytesDown()) +
           L" down, " + FormatBytes(fp::ProxyBytesUp()) + L" up";
-      DrawCentered(dc, &line, stats, g_app.font_small, RGB(120, 210, 150));
+      DrawCentered(dc, &line, stats, g_app.font_small, theme::kSuccess);
       y += MulDiv(34, (int)g_app.dpi, 96);
     }
 
@@ -106,6 +107,6 @@ void PaintIdleScreen(HDC dc, const RECT& rc) {
     DrawCentered(dc,
                  &line,
                  L"Open finnPhone on your phone and pick this computer.",
-                 g_app.font_small, RGB(150, 150, 160));
+                 g_app.font_small, theme::kMuted);
   }
 }

@@ -32,3 +32,6 @@ android/.kotlin/
 
 # Build stamp used by tools/bump-version.ps1
 .version-stamp
+
+# Icon build intermediates (tools/make-icons.ps1)
+/assets/ico/

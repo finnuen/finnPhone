@@ -11,8 +11,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +27,7 @@ import com.finnuen.finnphone.net.Updates
 import com.finnuen.finnphone.service.ControlService
 import com.finnuen.finnphone.service.MirrorService
 import com.finnuen.finnphone.service.TetherService
+import com.finnuen.finnphone.ui.FinnPhoneTheme
 import com.finnuen.finnphone.ui.HomeScreen
 import com.finnuen.finnphone.ui.PinDialog
 import kotlinx.coroutines.delay
@@ -75,7 +74,7 @@ class MainActivity : ComponentActivity() {
     Discovery.start()
 
     setContent {
-      MaterialTheme(colorScheme = darkColorScheme()) {
+      FinnPhoneTheme {
         val phase by Link.phase.collectAsState()
         val message by Link.message.collectAsState()
         val session by Link.session.collectAsState()

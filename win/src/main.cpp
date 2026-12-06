@@ -24,6 +24,7 @@
 #include "proxy.h"
 #include "servers.h"
 #include "surface.h"
+#include "theme.h"
 #include "update_check.h"
 #include "version_generated.h"
 
@@ -177,7 +178,7 @@ void AddTrayIcon(HWND hwnd) {
   g_tray.uID = 1;
   g_tray.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
   g_tray.uCallbackMessage = WM_APP_TRAY;
-  g_tray.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+  g_tray.hIcon = (HICON)LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED);
   lstrcpynW(g_tray.szTip, L"finnPhone", ARRAYSIZE(g_tray.szTip));
   g_tray_added = Shell_NotifyIconW(NIM_ADD, &g_tray) != FALSE;
   fp::LogLine("tray: icon %s", g_tray_added ? "added" : "failed");
@@ -294,7 +295,7 @@ void PaintWindow(HWND hwnd) {
   }
   HDC target = g_back.dc;
 
-  HBRUSH bg = CreateSolidBrush(RGB(18, 18, 20));
+  HBRUSH bg = CreateSolidBrush(theme::kBackground);
   FillRect(target, &rc, bg);
   DeleteObject(bg);
   SetBkMode(target, TRANSPARENT);
@@ -831,7 +832,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
   wc.hbrBackground = nullptr;
   wc.lpszClassName = kClassName;
-  wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+  wc.hIcon = (HICON)LoadImageW(instance, MAKEINTRESOURCEW(101), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED);
   wc.hIconSm = wc.hIcon;
   RegisterClassExW(&wc);
 

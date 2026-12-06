@@ -76,6 +76,10 @@ Needed, and the build says which one is missing rather than half-succeeding:
 | `android\...\ui\HomeScreen.kt` | the whole phone UI |
 | `docs\protocol.md` | the wire format. Change it and both sides in one commit |
 | `tools\bump-version.ps1` | owns `VERSION` |
+| `tools\make-icons.ps1` | builds every icon from `assets\icon-source.jpg` |
+| `win\src\theme.h` | the one palette the window draws with |
+| `android\...\ui\Theme.kt` | the same palette as a Material 3 scheme |
+| `assets\icon.png` | the master icon, corners transparent |
 | `tools\capture-window.ps1` | screenshots the exe's window and prints colour stats |
 | `tools\click-window.ps1` | clicks the exe at a normalised point, for testing |
 
@@ -188,11 +192,28 @@ notification.
 
 - `android\app\libs\hev-socks5-tunnel.aar` - a vendored release (2.20.0). Replacing
   it is a deliberate act, not an edit.
+- `assets\icon.png`, `assets\ico\`, `win\res\app.ico` and the Android
+  `res\mipmap-*\ic_launcher.png` - all written by `tools\make-icons.ps1` from
+  `assets\icon-source.jpg`. Change the source and run the tool; never retouch the
+  output.
 - `win\build\generated\version_generated.h`, `version_rc.h`, and the Android
   `BuildConfig` - written by the build from `VERSION`.
 - `build\`, `win\build\`, `android\app\build\`, `android\.gradle\` - output, lost
   on the next build.
 - `VERSION` - only `tools\bump-version.ps1` writes it.
+
+## The look
+
+One light blue, one deep blue-grey ground, in two places only:
+`win\src\theme.h` and `android\...\ui\Theme.kt`. Nothing draws with a literal
+colour; if a screen needs a new one it belongs in both files, so the window and
+the phone cannot drift apart. The icon's own blue (`kBrand` / the Material
+primary container) is for fills, not text.
+
+The launcher icon is the blue rounded square from `assets\icon-source.jpg` with
+the white corners cleared to transparency - the source's white touches the edge,
+so a flood fill from the four corners removes it and leaves the white glyph
+alone.
 
 ## Recipes
 
