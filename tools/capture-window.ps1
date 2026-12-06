@@ -1,5 +1,7 @@
-# Captures the finnPhone window's client area and reports simple statistics, so
-# a build can be checked without a person looking at the screen.
+# Grabs the finnPhone window's client area from the screen itself and prints
+# simple statistics, so a build can be checked without a person looking. Screen
+# capture rather than PrintWindow: the picture is drawn into a memory buffer and
+# blitted, and PrintWindow sees an empty window for that.
 param(
   [string]$Out = "E:\User\Documents\Opencode\finnPhone\build\mirror-test.png"
 )
@@ -11,21 +13,37 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 
 public class FinnCap {
-    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+    [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h,
+        IntPtr src, int sx, int sy, int rop);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
 
     public struct RECT { public int Left, Top, Right, Bottom; }
+    public struct POINT { public int X, Y; }
 
     public static Bitmap Grab(IntPtr hwnd) {
+        ShowWindow(hwnd, 9);
+        SetForegroundWindow(hwnd);
+        BringWindowToTop(hwnd);
+        System.Threading.Thread.Sleep(60);
         RECT r;
         GetClientRect(hwnd, out r);
         int w = Math.Max(1, r.Right - r.Left);
         int h = Math.Max(1, r.Bottom - r.Top);
+        POINT origin = new POINT();
+        ClientToScreen(hwnd, ref origin);
         Bitmap bmp = new Bitmap(w, h);
         using (Graphics g = Graphics.FromImage(bmp)) {
-            IntPtr dc = g.GetHdc();
-            PrintWindow(hwnd, dc, 1);
-            g.ReleaseHdc(dc);
+            IntPtr dst = g.GetHdc();
+            IntPtr src = GetDC(IntPtr.Zero);
+            BitBlt(dst, 0, 0, w, h, src, origin.X, origin.Y, 0x00CC0020);
+            ReleaseDC(IntPtr.Zero, src);
+            g.ReleaseHdc(dst);
         }
         return bmp;
     }

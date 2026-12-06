@@ -41,6 +41,7 @@ fun HomeScreen(
     pcs: List<Discovery.Pc>,
     busy: Boolean,
     tetherRunning: Boolean,
+    mirrorRunning: Boolean,
     controlEnabled: Boolean,
     onConnect: (Discovery.Pc) -> Unit,
     onDisconnect: () -> Unit,
@@ -82,7 +83,16 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)) {
-          Text("Start mirroring", style = MaterialTheme.typography.titleMedium)
+          Text(
+              if (mirrorRunning) "Stop mirroring" else "Start mirroring",
+              style = MaterialTheme.typography.titleMedium)
+        }
+        if (mirrorRunning) {
+          Spacer(Modifier.height(8.dp))
+          Text(
+              "The screen is on the computer.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(10.dp))
         Button(

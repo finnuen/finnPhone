@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.finnuen.finnphone.MainActivity
 import com.finnuen.finnphone.R
+import com.finnuen.finnphone.data.Settings
 import com.finnuen.finnphone.net.Link
 import com.finnuen.finnphone.net.Proto
 import hev.htproxy.TProxyService
@@ -20,7 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -41,9 +41,6 @@ class TetherService : VpnService() {
     private const val EXTRA_SID = "sid"
     private const val EXTRA_PC = "pc"
 
-    // The UI watches this. It is set from the tunnel thread as well.
-    val running = MutableStateFlow(false)
-
     fun start(context: Context, session: Link.Session) {
       val intent = Intent(context, TetherService::class.java).apply {
         action = ACTION_START
@@ -57,6 +54,11 @@ class TetherService : VpnService() {
       // startForegroundService would demand startForeground within five
       // seconds, and there is no foreground service type for a VPN.
       context.startService(intent)
+    }
+
+    fun stop(context: Context) {
+      context.startService(
+          Intent(context, TetherService::class.java).setAction(ACTION_STOP))
     }
   }
 
@@ -127,26 +129,35 @@ class TetherService : VpnService() {
       return START_NOT_STICKY
     }
     tun = fd
-    val rawFd = fd.detachFd()
+    // Keep ownership of the descriptor: hev reads from it, and closing it is
+    // what actually takes the VPN down. detachFd would hand it over and leave
+    // Android with a tunnel nobody can close.
+    val rawFd = fd.fd
 
     // TProxyStartService blocks until the tunnel stops, so it owns a thread.
+    // TProxyStartService starts the tunnel on its own thread and returns at
+    // once, so its return value says "started", not "finished". Clearing the
+    // flag here is what made the button lie.
     tunnelThread = Thread({
       Log.i(TAG, "tunnel starting: socks5 at $host:$port")
-      val ok = TProxyService.TProxyStartService(config.absolutePath, rawFd)
-      Log.i(TAG, "tunnel ended ($ok)")
-      running.value = false
-      showNotification(null, null)
+      val started = TProxyService.TProxyStartService(config.absolutePath, rawFd)
+      Log.i(TAG, "tunnel start returned $started")
+      if (!started) {
+        Settings.tetherRunning = false
+        showNotification(null, null)
+        stopSelf()
+      }
     }, "finnPhoneTether").apply { start() }
-
-    running.value = true
+    Settings.tetherRunning = true
     showNotification(pcName, host)
     watchLink()
+    Log.i(TAG, "tether running")
 
     return START_NOT_STICKY
   }
 
   override fun onRevoke() {
-    Log.i(TAG, "vpn revoked by the system")
+    Log.i(TAG, "stop: revoked")
     stopTunnel()
     stopSelf()
   }
@@ -164,7 +175,7 @@ class TetherService : VpnService() {
     linkJob = scope.launch {
       Link.phase.collect { phase ->
         if (phase == Link.Phase.Error || phase == Link.Phase.Idle) {
-          Log.i(TAG, "control link gone, stopping the tunnel")
+          Log.i(TAG, "stop: link $phase")
           stopTunnel()
           stopSelf()
         }
@@ -173,15 +184,24 @@ class TetherService : VpnService() {
   }
 
   private fun stopTunnel() {
-    running.value = false
+    Log.i(TAG, "stopTunnel")
+    Settings.tetherRunning = false
     try {
-      TProxyService.TProxyStopService()
+      val stopped = TProxyService.TProxyStopService()
+      Log.i(TAG, "TProxyStopService -> $stopped")
     } catch (e: Exception) {
       Log.w(TAG, "stop: ${e.message}")
     }
+    // Give the tunnel thread a moment to unwind, then close the tun. Closing it
+    // is what removes the VPN from Android's point of view.
+    try {
+      Thread.sleep(150)
+    } catch (_: InterruptedException) {
+    }
     try {
       tun?.close()
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+      Log.w(TAG, "closing tun: ${e.message}")
     }
     tun = null
     try {
@@ -189,7 +209,6 @@ class TetherService : VpnService() {
     } catch (_: InterruptedException) {
     }
     tunnelThread = null
-    running.value = false
   }
 
   private fun writeConfig(host: String, port: Int, sid: String): File? {

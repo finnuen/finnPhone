@@ -75,6 +75,48 @@ POINT g_press_point = {0, 0};
 uint64_t g_press_ms = 0;
 std::wstring g_typed;
 
+// Everything is drawn into this and copied to the window in one BitBlt.
+// Painting straight to the window shows the blanked background between the
+// fill and the picture on every frame, which reads as the picture blinking.
+struct BackBuffer {
+  HDC dc = nullptr;
+  HBITMAP bitmap = nullptr;
+  HGDIOBJ previous = nullptr;
+  int width = 0;
+  int height = 0;
+
+  bool Ensure(HWND hwnd, int w, int h) {
+    if (w <= 0 || h <= 0) return false;
+    if (dc && w == width && h == height) return true;
+    Release();
+    HDC window = GetDC(hwnd);
+    dc = CreateCompatibleDC(window);
+    bitmap = CreateCompatibleBitmap(window, w, h);
+    if (dc && bitmap) previous = SelectObject(dc, bitmap);
+    ReleaseDC(hwnd, window);
+    width = w;
+    height = h;
+    return dc != nullptr && bitmap != nullptr;
+  }
+
+  void Release() {
+    if (dc) {
+      if (previous) SelectObject(dc, previous);
+      DeleteDC(dc);
+      dc = nullptr;
+      previous = nullptr;
+    }
+    if (bitmap) {
+      DeleteObject(bitmap);
+      bitmap = nullptr;
+    }
+    width = 0;
+    height = 0;
+  }
+};
+
+BackBuffer g_back;
+
 // Keystrokes are collected and sent as one block: the phone writes them into
 // the focused field with ACTION_SET_TEXT, which replaces the text rather than
 // inserting, so one call per word keeps the caret where the user expects.
@@ -245,10 +287,16 @@ void PaintWindow(HWND hwnd) {
   RECT rc;
   GetClientRect(hwnd, &rc);
 
+  if (!g_back.Ensure(hwnd, rc.right - rc.left, rc.bottom - rc.top)) {
+    EndPaint(hwnd, &ps);
+    return;
+  }
+  HDC target = g_back.dc;
+
   HBRUSH bg = CreateSolidBrush(RGB(18, 18, 20));
-  FillRect(dc, &rc, bg);
+  FillRect(target, &rc, bg);
   DeleteObject(bg);
-  SetBkMode(dc, TRANSPARENT);
+  SetBkMode(target, TRANSPARENT);
 
   fp::Frame frame;
   if (g_app.surface.Copy(frame) && frame.width > 0 && frame.height > 0) {
@@ -262,15 +310,16 @@ void PaintWindow(HWND hwnd) {
     bi.bmiHeader.biBitCount = 32;
     bi.bmiHeader.biCompression = BI_RGB;
 
-    SetStretchBltMode(dc, HALFTONE);
-    SetBrushOrgEx(dc, 0, 0, nullptr);
-    StretchDIBits(dc, dst.left, dst.top, dst.right - dst.left,
+    SetStretchBltMode(target, HALFTONE);
+    SetBrushOrgEx(target, 0, 0, nullptr);
+    StretchDIBits(target, dst.left, dst.top, dst.right - dst.left,
                   dst.bottom - dst.top, 0, 0, frame.width, frame.height,
                   frame.bgra.data(), &bi, DIB_RGB_COLORS, SRCCOPY);
   } else {
-    PaintIdle(dc, rc);
+    PaintIdle(target, rc);
   }
 
+  BitBlt(dc, 0, 0, rc.right, rc.bottom, target, 0, 0, SRCCOPY);
   EndPaint(hwnd, &ps);
 }
 
@@ -571,6 +620,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
       return 0;
 
     case WM_DESTROY:
+      g_back.Release();
       PostQuitMessage(0);
       return 0;
   }

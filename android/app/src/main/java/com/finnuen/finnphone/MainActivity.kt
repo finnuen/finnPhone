@@ -79,14 +79,18 @@ class MainActivity : ComponentActivity() {
         val message by Link.message.collectAsState()
         val session by Link.session.collectAsState()
         val pcs by Discovery.pcs.collectAsState()
-        val tetherRunning by TetherService.running.collectAsState()
-        // Polled rather than observed: the switch lives in Settings.Secure and
-        // can change while this screen is open (the user leaves to turn it on).
+        var tetherRunning by remember { mutableStateOf(Settings.tetherRunning) }
+        var mirrorRunning by remember { mutableStateOf(Settings.mirrorRunning) }
+        // Polled rather than observed: the switches live outside this screen
+        // (a service, or Android's own accessibility page) and can change while
+        // it is open.
         var controlEnabled by remember { mutableStateOf(ControlService.isEnabledIn(this@MainActivity)) }
         LaunchedEffect(Unit) {
           while (true) {
+            tetherRunning = Settings.tetherRunning
+            mirrorRunning = Settings.mirrorRunning
             controlEnabled = ControlService.isEnabledIn(this@MainActivity)
-            delay(1500)
+            delay(1000)
           }
         }
 
@@ -97,10 +101,11 @@ class MainActivity : ComponentActivity() {
             pcs = pcs,
             busy = busy,
             tetherRunning = tetherRunning,
+            mirrorRunning = mirrorRunning,
             controlEnabled = controlEnabled,
             onConnect = { pc -> connect(pc, null) },
-            onDisconnect = { Link.disconnect() },
-            onStartMirror = { startCapture() },
+            onDisconnect = { disconnectEverything() },
+            onStartMirror = { if (mirrorRunning) stopMirror() else startCapture() },
             onToggleTether = { if (tetherRunning) stopTether() else startTether() },
             onEnableControl = { openAccessibilitySettings() },
             onRefresh = { Discovery.refresh() })
@@ -159,7 +164,19 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun stopTether() {
-    startService(Intent(this, TetherService::class.java).setAction(TetherService.ACTION_STOP))
+    TetherService.stop(this)
+  }
+
+  private fun stopMirror() {
+    startService(Intent(this, MirrorService::class.java).setAction(MirrorService.ACTION_STOP))
+  }
+
+  // Disconnecting means the session and everything that depends on it: leaving
+  // a VPN behind with no control link would strand the phone's traffic.
+  private fun disconnectEverything() {
+    stopMirror()
+    stopTether()
+    Link.disconnect()
   }
 
   private fun openAccessibilitySettings() {

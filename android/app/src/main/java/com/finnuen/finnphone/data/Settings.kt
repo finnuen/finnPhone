@@ -41,6 +41,21 @@ object Settings {
       p()?.edit()?.putBoolean("fit", value)?.apply()
     }
 
+  // Written by the services, read by the screen. A service can outlive the
+  // activity, and a flow in a companion object was not reaching the UI, so the
+  // truth lives in one file both sides read.
+  var tetherRunning: Boolean
+    get() = p()?.getBoolean("tether_running", false) ?: false
+    set(value) {
+      p()?.edit()?.putBoolean("tether_running", value)?.apply()
+    }
+
+  var mirrorRunning: Boolean
+    get() = p()?.getBoolean("mirror_running", false) ?: false
+    set(value) {
+      p()?.edit()?.putBoolean("mirror_running", value)?.apply()
+    }
+
   val deviceName: String
     get() = Build.MODEL ?: "phone"
 }

@@ -325,9 +325,16 @@ void HandleVideo(Conn conn) {
   int frames = 0;
   uint64_t started = NowMs();
 
+  // Only the newest video connection may clear the picture when it ends: a
+  // reconnect starts before the old thread has finished.
+  static std::atomic<int> generation{0};
+  const int my_generation = ++generation;
+
   while (g_running.load() && !session->closed.load()) {
     unsigned char header[13];
-    if (!conn.ReadExact(header, sizeof(header), 15000)) break;
+    // No timeout: a still phone screen legitimately sends nothing for a while,
+    // and the control link is what decides whether the session is over.
+    if (!conn.ReadExact(header, sizeof(header), 0)) break;
 
     uint32_t len = (uint32_t)header[0] | ((uint32_t)header[1] << 8) |
                    ((uint32_t)header[2] << 16) | ((uint32_t)header[3] << 24);
@@ -347,7 +354,7 @@ void HandleVideo(Conn conn) {
                   ((uint32_t)header[11] << 16) | ((uint32_t)header[12] << 24));
 
     payload.resize(payload_len);
-    if (!conn.ReadExact(payload.data(), payload_len, 15000)) break;
+    if (!conn.ReadExact(payload.data(), payload_len, 0)) break;
 
     int ow = 0, oh = 0;
     if (decoder.Feed(payload.data(), payload.size(), frame, ow, oh)) {
@@ -369,6 +376,13 @@ void HandleVideo(Conn conn) {
   uint64_t span = NowMs() - started;
   LogLine("video: %s closed after %d frames in %llu ms", session->device.c_str(),
           frames, (unsigned long long)span);
+
+  // A stream that ended leaves the last picture behind; that picture is no
+  // longer true, so the window goes back to saying what is happening.
+  if (generation.load() == my_generation) {
+    g_app.surface.Clear();
+    PostFrame();
+  }
   CoUninitialize();
   // A dropped video stream means the phone stopped sharing; the control
   // connection decides whether the whole session is over.

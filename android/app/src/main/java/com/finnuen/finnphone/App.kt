@@ -7,5 +7,10 @@ class App : Application() {
   override fun onCreate() {
     super.onCreate()
     Settings.init(this)
+    // A fresh process has no services yet, so anything the file says about them
+    // is from a session that died with the last one. Clearing it here is what
+    // keeps the buttons from offering to stop something that is not running.
+    Settings.mirrorRunning = false
+    Settings.tetherRunning = false
   }
 }

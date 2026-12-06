@@ -155,6 +155,19 @@ bool Conn::ReadExact(void* dst, size_t n, int timeout_ms) {
     got = take;
   }
 
+  if (got == n) return true;
+
+  // timeout_ms <= 0 means wait forever. A quiet phone screen produces no frames
+  // at all, and a timeout here used to close the stream on a still picture.
+  if (timeout_ms <= 0) {
+    while (got < n) {
+      int r = recv(s_, p + got, (int)(n - got), 0);
+      if (r <= 0) return false;
+      got += (size_t)r;
+    }
+    return true;
+  }
+
   uint64_t deadline = NowMs() + (uint64_t)timeout_ms;
   while (got < n) {
     size_t want = n - got;

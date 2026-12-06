@@ -20,6 +20,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.finnuen.finnphone.MainActivity
 import com.finnuen.finnphone.R
+import com.finnuen.finnphone.data.Settings
 import com.finnuen.finnphone.capture.ScreenCapture
 import com.finnuen.finnphone.net.Link
 import com.finnuen.finnphone.net.Proto
@@ -160,6 +161,7 @@ class MirrorService : Service() {
         return@launch
       }
       capture = cap
+      Settings.mirrorRunning = true
       runOnMain {
         Log.i(TAG, "mirroring ${cap.captureWidth}x${cap.captureHeight}")
         keyframeJob = scope.launch {
@@ -192,6 +194,7 @@ class MirrorService : Service() {
     capture = null
     video?.close()
     video = null
+    Settings.mirrorRunning = false
     try {
       projection?.stop()
     } catch (_: Exception) {

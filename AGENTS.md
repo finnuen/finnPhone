@@ -91,9 +91,10 @@ read it. Never edit a version anywhere else.
 - `android:testDebugUnitTest`: protocol parsing and the base64/HMAC primitives,
   plain JVM, no device needed.
 - `tools\capture-window.ps1` grabs the exe's client area to a PNG and prints how
-  many colours it holds. With nothing connected the window has a few hundred;
-  with a mirror running it has thousands. That is the only way to check the
-  picture without eyes.
+  many colours it holds. It copies from the screen, not `PrintWindow`, because
+  the picture is drawn into a memory buffer and blitted. With nothing connected
+  the window has a hundred or so colours; with a mirror running it has hundreds
+  or thousands, and the numbers should not swing between the two.
 - `tools\click-window.ps1 -X 0.43 -Y 0.59` posts a click at a normalised point
   of the picture, which is how a tap was checked against the phone's own
   `uiautomator dump` coordinates.
@@ -121,6 +122,16 @@ read it. Never edit a version anywhere else.
   then `createVirtualDisplay`. Android 14+ throws otherwise.
 - **A VpnService bound by the system is not destroyed by `stopSelf`.** Close the
   tun (`stopTunnel`) first; that is what removes the VPN and releases the binding.
+  The tun file descriptor stays ours (no `detachFd`): `TProxyStartService`
+  returns as soon as the tunnel is up, so nothing else will ever close it.
+- **Video reads have no timeout.** A still phone screen produces no frames at
+  all, and a timeout closes the stream on a picture that has not changed. The
+  control link decides when the session is over; the video thread just waits.
+- **The picture is cleared when the video connection ends**, not by a timer: a
+  timer made a still picture blink to the idle screen between sparse frames.
+- **Service state lives in SharedPreferences**, written by the services and
+  polled by the screen once a second. Flows in a companion object were not
+  reaching the UI, and the buttons lied about what was running.
 - **COM and Media Foundation on the video thread**: `CoInitializeEx` per thread
   and one `MFStartup` in `wWinMain`. Without them `CoCreateInstance` fails with
   `CO_E_NOTINITIALIZED`.
