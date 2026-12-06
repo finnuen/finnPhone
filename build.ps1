@@ -82,7 +82,11 @@ $exePath = Join-Path $outputDir "finnPhone_v$appVersion.exe"
 if ($Win) {
   Step "finnPhone.exe"
 
-  if (Get-Process finnPhone_v* -ErrorAction SilentlyContinue) {
+  # Windows locks a running executable, but only the copy being written:
+  # another checkout's instance must not block this build.
+  $running = Get-Process finnPhone_v* -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and ($_.Path -ieq $exePath) }
+  if ($running) {
     Fail "finnPhone is running - close it first, the build cannot replace its own exe."
   }
 
