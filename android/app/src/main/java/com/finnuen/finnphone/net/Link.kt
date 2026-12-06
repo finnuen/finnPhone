@@ -150,7 +150,10 @@ object Link {
       }
       teardown()
       phase.value = Phase.Idle
-      Outcome.Failed("Could not reach that computer on ${host}:${port}.")
+      Outcome.Failed(
+          "Could not reach that computer on $host:$port.\n\n" +
+              "Over Wi-Fi this is usually Windows Firewall: allow finnPhone " +
+              "on private networks, or plug the cable in.")
     }
   }
 

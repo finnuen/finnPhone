@@ -11,6 +11,19 @@ phone. Two programs, one repository:
 They find each other on their own: over the cable with `adb` (which is what
 gets used when a cable is plugged in), or over Wi-Fi on the same router.
 
+## Status
+
+1.0 is still being built. What works today:
+
+- The phone finds the computer over Wi-Fi on its own, and pairs with the PIN.
+- Mirroring works over Wi-Fi, and over the cable once `adb reverse tcp:5321
+  tcp:5321` and `tcp:5322` are in place (the program will do that itself when
+  the input milestone lands).
+- The picture updates live: 30 fps, 574×1280, about 4 Mbit/s.
+
+Still to come: mouse and keyboard control, the internet tether, and TLS on the
+link. `AGENTS.md` tracks them.
+
 ## Requirements
 
 - The computer: Windows 10 or 11.

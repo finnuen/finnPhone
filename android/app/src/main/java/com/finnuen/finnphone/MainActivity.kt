@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import com.finnuen.finnphone.data.Settings
 import com.finnuen.finnphone.net.Discovery
 import com.finnuen.finnphone.net.Link
+import com.finnuen.finnphone.net.Proto
 import com.finnuen.finnphone.service.MirrorService
 import com.finnuen.finnphone.ui.HomeScreen
 import com.finnuen.finnphone.ui.PinDialog
@@ -92,11 +93,19 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun connect(pc: Discovery.Pc, pin: String?) {
+    // A cable always wins, whatever row was tapped: the reverse tunnel is
+    // faster and does not depend on the router.
+    val target = if (!pc.usb && Discovery.usbAvailable.value) {
+      pc.copy(host = "127.0.0.1", port = Proto.CONTROL_PORT, usb = true)
+    } else {
+      pc
+    }
+
     lifecycleScope.launch {
       busy = true
-      when (val outcome = Link.connect(pc.host, pc.port, pin, Settings.deviceName)) {
+      when (val outcome = Link.connect(target.host, target.port, pin, Settings.deviceName)) {
         is Link.Outcome.Ok -> Unit
-        is Link.Outcome.NeedPin -> pinTarget = pc
+        is Link.Outcome.NeedPin -> pinTarget = target
         is Link.Outcome.Failed -> Link.message.value = outcome.reason
       }
       busy = false

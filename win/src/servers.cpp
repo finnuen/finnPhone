@@ -404,6 +404,35 @@ void SendTo(SOCKET s, uint32_t addr, uint16_t port, const std::string& payload) 
   sendto(s, payload.data(), (int)payload.size(), 0, (sockaddr*)&to, sizeof(to));
 }
 
+// A packet sent from a socket bound to a particular address leaves through that
+// adapter. Without the bind Windows picks one interface by route metric, and on
+// a machine with both a cable and Wi-Fi the phone can end up on the other one.
+bool SendFrom(uint32_t local_addr, uint32_t dest_addr, uint16_t port,
+              const std::string& payload) {
+  SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  if (s == INVALID_SOCKET) return false;
+
+  BOOL bcast = TRUE;
+  setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char*)&bcast, sizeof(bcast));
+
+  sockaddr_in from{};
+  from.sin_family = AF_INET;
+  from.sin_addr.s_addr = local_addr;
+  from.sin_port = 0;
+  bool ok = bind(s, (sockaddr*)&from, sizeof(from)) == 0;
+
+  if (ok) {
+    sockaddr_in to{};
+    to.sin_family = AF_INET;
+    to.sin_addr.s_addr = dest_addr;
+    to.sin_port = htons(port);
+    ok = sendto(s, payload.data(), (int)payload.size(), 0, (sockaddr*)&to,
+                sizeof(to)) != SOCKET_ERROR;
+  }
+  closesocket(s);
+  return ok;
+}
+
 void DiscoveryLoop() {
   SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
   if (s == INVALID_SOCKET) return;
@@ -413,12 +442,13 @@ void DiscoveryLoop() {
   const std::string name = ComputerName();
   const std::string payload = "FINNPHONE 1 " + Base64Encode(name) + " " +
                               std::to_string(g_app.settings.port_control) + " 1";
+  const uint16_t port = (uint16_t)g_app.settings.port_discovery;
 
   while (g_running.load()) {
-    SendTo(s, htonl(INADDR_BROADCAST), (uint16_t)g_app.settings.port_discovery,
-           payload);
+    SendTo(s, htonl(INADDR_BROADCAST), port, payload);
 
-    // Some adapters drop 255.255.255.255 but take the directed broadcast.
+    // Some adapters drop 255.255.255.255 but take the directed broadcast, and
+    // a machine with two interfaces needs one send per interface.
     ULONG size = 16 * 1024;
     std::vector<uint8_t> buffer(size);
     auto* addrs = (IP_ADAPTER_ADDRESSES*)buffer.data();
@@ -426,6 +456,7 @@ void DiscoveryLoop() {
         AF_INET,
         GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
         nullptr, addrs, &size);
+    static bool logged = false;
     if (rc == ERROR_SUCCESS) {
       for (auto* adapter = addrs; adapter; adapter = adapter->Next) {
         if (adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
@@ -437,10 +468,21 @@ void DiscoveryLoop() {
           int prefix = (int)ua->OnLinkPrefixLength;
           if (prefix <= 0 || prefix >= 32) continue;
           uint32_t mask = prefix == 0 ? 0 : htonl(0xFFFFFFFFu << (32 - prefix));
-          uint32_t bcast = (addr & mask) | ~mask;
-          SendTo(s, bcast, (uint16_t)g_app.settings.port_discovery, payload);
+          uint32_t bcast_addr = (addr & mask) | ~mask;
+          bool ok = SendFrom(addr, bcast_addr, port, payload);
+          if (!logged) {
+            char text[64] = {0};
+            inet_ntop(AF_INET, &bcast_addr, text, sizeof(text));
+            LogLine("discovery: announcing to %s via %s -> %s", text,
+                    WideToUtf8(adapter->FriendlyName).c_str(),
+                    ok ? "sent" : "failed");
+          }
         }
       }
+      logged = true;
+    } else if (!logged) {
+      LogLine("discovery: GetAdaptersAddresses failed (%lu)", rc);
+      logged = true;
     }
 
     for (int i = 0; i < 20 && g_running.load(); ++i) Sleep(100);

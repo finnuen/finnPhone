@@ -95,6 +95,11 @@ read it. Never edit a version anywhere else.
 - **COM and Media Foundation on the video thread**: `CoInitializeEx` per thread
   and one `MFStartup` in `wWinMain`. Without them `CoCreateInstance` fails with
   `CO_E_NOTINITIALIZED`.
+- **Discovery sends from a socket bound to each adapter's own address.**
+  An unbound socket picks one interface by route metric; on a machine with both
+  a cable and Wi-Fi the phone then sits on the other interface and sees nothing.
+  `SendFrom` in `servers.cpp` is why this works; do not "simplify" it back to one
+  socket.
 - **`applicationId`** is `com.finnuen.finnphone`. Changing it means nobody can
   update over the old copy.
 
@@ -127,6 +132,8 @@ These are on purpose and are the next work, in order:
 4. The update check in both programs.
 5. Rotation: the encoder is not rebuilt when the phone turns; the picture keeps
    the size it started with.
+6. A session does not move between Wi-Fi and the cable while it is running.
+   The transport is chosen when Connect is tapped, preferring the cable.
 
 ## Gotchas
 
