@@ -1,0 +1,10 @@
+# Line endings: this is a Windows-only build, but the two shell scripts must
+# stay LF so gradlew works if the repository is ever cloned into WSL or CI.
+* text=auto eol=crlf
+*.sh text eol=lf
+gradlew text eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.aar binary
+*.jar binary
