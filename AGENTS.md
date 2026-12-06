@@ -141,6 +141,14 @@ read it. Never edit a version anywhere else.
 - **The `adb reverse` tunnel belongs to `adb.cpp`.** It re-applies every 15 s
   and when a different device appears, and removes only its own four ports on
   exit. Do not call `adb reverse --remove-all`.
+- **The window keeps the picture's shape.** `WM_GETMINMAXINFO` sets the smallest
+  window, and a minimum wider than the picture's fitted width silently clamps
+  every fit — that is why the fit did nothing until it dropped to 220 px.
+  `WM_SIZE` re-fits, and it does nothing when the width already matches, which is
+  what stops it from looping.
+- **The decoder pads to a multiple of 16 and the padding decodes bright green.**
+  The stream header carries the real width, `SetCrop` passes it on, and
+  `Nv12ToBgra` converts only that part.
 - **`applicationId`** is `com.finnuen.finnphone`. Changing it means nobody can
   update over the old copy.
 
@@ -170,6 +178,9 @@ composable with no navigation.
 5. Control over the cable uses the same accessibility gestures as over Wi-Fi, not
    the smoother `InputManager` injection a cable-side helper would allow. Drags
    are sent as one swipe when the mouse is released rather than tracked live.
+6. Copying on the phone only reaches the computer as the focused field's text:
+   Android 10+ hides the clipboard from background apps, so a copy made in
+   another app cannot be read. Pasting the other way is unlimited.
 
 ## Gotchas
 

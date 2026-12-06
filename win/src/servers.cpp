@@ -260,6 +260,12 @@ void HandleControl(Conn conn) {
       LogLine("control: screen %dx%d rot %d dpi %d", session->w, session->h,
               session->rot, session->dpi);
       PostSessionChanged();
+    } else if (p[0] == "CLIP" && p.size() >= 2) {
+      // The phone answered COPY with the text of its focused field.
+      std::string text = Base64Decode(p[1]);
+      if (!text.empty() && WriteClipboardUtf8(g_app.hwnd, text)) {
+        LogLine("control: clipboard from phone (%zu bytes)", text.size());
+      }
     } else {
       LogLine("control: ignored '%s'", incoming.c_str());
     }
@@ -355,6 +361,10 @@ void HandleVideo(Conn conn) {
 
     payload.resize(payload_len);
     if (!conn.ReadExact(payload.data(), payload_len, 0)) break;
+
+    // The stream says how big the picture really is; the decoder pads it to a
+    // multiple of 16 and the padding is green.
+    decoder.SetCrop(w, h);
 
     int ow = 0, oh = 0;
     if (decoder.Feed(payload.data(), payload.size(), frame, ow, oh)) {

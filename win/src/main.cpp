@@ -33,14 +33,9 @@ namespace {
 RECT FrameRect(const RECT& client, int frame_width, int frame_height) {
   int cw = client.right - client.left;
   int ch = client.bottom - client.top;
-  double scale;
-  if (g_app.settings.fit_window) {
-    double sx = (double)cw / (double)frame_width;
-    double sy = (double)ch / (double)frame_height;
-    scale = sx < sy ? sx : sy;
-  } else {
-    scale = (double)g_app.settings.scale_percent / 100.0;
-  }
+  double sx = (double)cw / (double)frame_width;
+  double sy = (double)ch / (double)frame_height;
+  double scale = sx < sy ? sx : sy;
   int dw = (int)(frame_width * scale);
   int dh = (int)(frame_height * scale);
   if (dw < 1) dw = 1;
@@ -144,11 +139,109 @@ enum MenuId {
   kIdBack,
   kIdHome,
   kIdRecents,
+  kIdMinimizeToTray,
+  kIdTrayBehaviour,
+  kIdCopyFromPhone,
+  kIdPasteToPhone,
+  kIdShowWindow,
+  kIdTrayQuit,
 };
 
 WINDOWPLACEMENT g_saved_placement = {sizeof(WINDOWPLACEMENT)};
 DWORD g_saved_style = 0;
 HMENU g_menu = nullptr;
+
+// ---------------------------------------------------------------- tray
+
+NOTIFYICONDATAW g_tray = {};
+bool g_tray_added = false;
+
+void ShowFromTray(HWND hwnd) {
+  ShowWindow(hwnd, SW_SHOW);
+  ShowWindow(hwnd, SW_RESTORE);
+  SetForegroundWindow(hwnd);
+  InvalidateRect(hwnd, nullptr, TRUE);
+}
+
+void AddTrayIcon(HWND hwnd) {
+  g_tray.cbSize = sizeof(g_tray);
+  g_tray.hWnd = hwnd;
+  g_tray.uID = 1;
+  g_tray.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+  g_tray.uCallbackMessage = WM_APP_TRAY;
+  g_tray.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+  lstrcpynW(g_tray.szTip, L"finnPhone", ARRAYSIZE(g_tray.szTip));
+  g_tray_added = Shell_NotifyIconW(NIM_ADD, &g_tray) != FALSE;
+  fp::LogLine("tray: icon %s", g_tray_added ? "added" : "failed");
+}
+
+void RemoveTrayIcon() {
+  if (!g_tray_added) return;
+  Shell_NotifyIconW(NIM_DELETE, &g_tray);
+  g_tray_added = false;
+}
+
+void ShowTrayMenu(HWND hwnd) {
+  HMENU menu = CreatePopupMenu();
+  bool visible = IsWindowVisible(hwnd) != FALSE;
+  AppendMenuW(menu, MF_STRING | (visible ? 0 : MF_DEFAULT),
+              visible ? kIdMinimizeToTray : kIdShowWindow,
+              visible ? L"Minimize to tray" : L"Show finnPhone");
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(menu, MF_STRING | (g_app.settings.minimize_to_tray ? MF_CHECKED : 0),
+              kIdTrayBehaviour, L"Minimise button hides to the tray");
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(menu, MF_STRING, kIdTrayQuit, L"Exit");
+
+  POINT cursor;
+  GetCursorPos(&cursor);
+  SetForegroundWindow(hwnd);
+  TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, cursor.x, cursor.y, 0,
+                 hwnd, nullptr);
+  DestroyMenu(menu);
+  PostMessageW(hwnd, WM_NULL, 0, 0);
+}
+
+// ---------------------------------------------------------------- clipboard
+
+// The phone writes text into whatever field has focus; that is the only place
+// an app may put it without an input method of its own.
+void PasteToPhone() {
+  std::string text = fp::ReadClipboardUtf8(g_app.hwnd);
+  if (text.empty()) return;
+  fp::SendToPhone("TEXT " + fp::Base64Encode(text));
+}
+
+// The phone cannot let an app read its clipboard in the background, so "copy"
+// means "send me the text of the field you are in".
+void CopyFromPhone() { fp::SendToPhone("COPY"); }
+
+// ---------------------------------------------------------------- window size
+
+// The picture has one shape. Keeping the window in that shape means no black
+// bars, and dragging any edge keeps it useful.
+void MatchPictureAspect(HWND hwnd) {
+  int fw = 0, fh = 0;
+  if (!g_app.surface.Size(&fw, &fh) || fw <= 0 || fh <= 0) return;
+
+  RECT client, window;
+  GetClientRect(hwnd, &client);
+  GetWindowRect(hwnd, &window);
+  // A minimised window has no client area; the next WM_SIZE will try again.
+  if (client.right <= 0 || client.bottom <= 0) return;
+
+  int chrome_w = (window.right - window.left) - client.right;
+  int chrome_h = (window.bottom - window.top) - client.bottom;
+
+  int want_h = client.bottom;
+  if (want_h < 240) want_h = 240;
+  int want_w = (int)((double)want_h * fw / fh + 0.5);
+  if (want_w < 180) want_w = 180;
+  if (want_w == client.right) return;
+
+  SetWindowPos(hwnd, nullptr, 0, 0, want_w + chrome_w, want_h + chrome_h,
+               SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
 
 // ---------------------------------------------------------------- fonts
 
@@ -375,20 +468,29 @@ HMENU BuildMenu() {
   HMENU file = CreatePopupMenu();
   AppendMenuW(file, MF_STRING, kIdDisconnect, L"&Disconnect");
   AppendMenuW(file, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(file, MF_STRING, kIdMinimizeToTray, L"Minimise to &tray");
+  AppendMenuW(file, MF_STRING, kIdTrayBehaviour,
+              L"Minimise button hides to the tray");
+  CheckMenuItem(file, kIdTrayBehaviour,
+                MF_BYCOMMAND | (g_app.settings.minimize_to_tray ? MF_CHECKED
+                                                               : MF_UNCHECKED));
+  AppendMenuW(file, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(file, MF_STRING, kIdQuit, L"E&xit");
   AppendMenuW(menu, MF_POPUP, (UINT_PTR)file, L"&File");
 
   HMENU view = CreatePopupMenu();
   AppendMenuW(view, MF_STRING, kIdFullscreen, L"&Full screen\tF11");
   AppendMenuW(view, MF_SEPARATOR, 0, nullptr);
-  AppendMenuW(view, MF_STRING, kIdFit, L"&Fit to window");
-  AppendMenuW(view, MF_STRING, kIdActual, L"&Actual size");
+  AppendMenuW(view, MF_STRING, kIdFit, L"Fit window to &picture");
   AppendMenuW(menu, MF_POPUP, (UINT_PTR)view, L"&View");
 
   HMENU phone = CreatePopupMenu();
   AppendMenuW(phone, MF_STRING, kIdBack, L"&Back");
   AppendMenuW(phone, MF_STRING, kIdHome, L"&Home");
   AppendMenuW(phone, MF_STRING, kIdRecents, L"Recent &apps");
+  AppendMenuW(phone, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(phone, MF_STRING, kIdCopyFromPhone, L"&Copy from phone\tCtrl+C");
+  AppendMenuW(phone, MF_STRING, kIdPasteToPhone, L"&Paste to phone\tCtrl+V");
   AppendMenuW(menu, MF_POPUP, (UINT_PTR)phone, L"&Phone");
 
   HMENU conn = CreatePopupMenu();
@@ -430,6 +532,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
       return 0;
 
     case WM_SIZE:
+      // The client area is the picture's only guide, so any resize settles to
+      // the picture's shape. MatchPictureAspect does nothing when it already
+      // matches, which is what stops this from looping.
+      MatchPictureAspect(hwnd);
       InvalidateRect(hwnd, nullptr, FALSE);
       return 0;
 
@@ -442,8 +548,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
     case WM_GETMINMAXINFO: {
       auto* mmi = (MINMAXINFO*)lParam;
-      mmi->ptMinTrackSize.x = 480;
-      mmi->ptMinTrackSize.y = 360;
+      // Small enough that the picture's own shape decides the width; the fit
+      // in WM_SIZE was being clamped by a 480 px minimum before.
+      mmi->ptMinTrackSize.x = 220;
+      mmi->ptMinTrackSize.y = 240;
       return 0;
     }
 
@@ -465,6 +573,15 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
       return 0;
 
     case WM_APP_FRAME:
+      {
+        static int last_w = 0, last_h = 0;
+        int fw = 0, fh = 0;
+        if (g_app.surface.Size(&fw, &fh) && (fw != last_w || fh != last_h)) {
+          last_w = fw;
+          last_h = fh;
+          MatchPictureAspect(hwnd);
+        }
+      }
       InvalidateRect(hwnd, nullptr, FALSE);
       return 0;
 
@@ -554,6 +671,16 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
       break;
 
     case WM_KEYDOWN:
+      if (GetKeyState(VK_CONTROL) & 0x8000) {
+        if (wParam == 'V') {
+          PasteToPhone();
+          return 0;
+        }
+        if (wParam == 'C') {
+          CopyFromPhone();
+          return 0;
+        }
+      }
       if (wParam == VK_F11) {
         ToggleFullscreen(hwnd);
         return 0;
@@ -564,6 +691,61 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
       }
       break;
 
+    case WM_SYSCOMMAND:
+      if ((wParam & 0xFFF0) == SC_MINIMIZE && g_app.settings.minimize_to_tray) {
+        ShowWindow(hwnd, SW_HIDE);
+        return 0;
+      }
+      break;
+
+    case WM_APP_TRAY:
+      if (lParam == WM_LBUTTONDBLCLK) {
+        ShowFromTray(hwnd);
+      } else if (lParam == WM_RBUTTONUP || lParam == WM_CONTEXTMENU) {
+        ShowTrayMenu(hwnd);
+      }
+      return 0;
+
+    case WM_SIZING: {
+      // One shape, whatever edge is dragged: side drags change the height too,
+      // so the picture never gains bars.
+      int fw = 0, fh = 0;
+      if (!g_app.surface.Size(&fw, &fh) || fw <= 0 || fh <= 0) break;
+
+      RECT client, window;
+      GetClientRect(hwnd, &client);
+      GetWindowRect(hwnd, &window);
+      int chrome_w = (window.right - window.left) - client.right;
+      int chrome_h = (window.bottom - window.top) - client.bottom;
+
+      RECT* r = (RECT*)lParam;
+      int w = (r->right - r->left) - chrome_w;
+      int h = (r->bottom - r->top) - chrome_h;
+      if (w < 120) w = 120;
+      if (h < 120) h = 120;
+      double aspect = (double)fw / fh;
+
+      if (wParam == WMSZ_LEFT || wParam == WMSZ_RIGHT) {
+        h = (int)(w / aspect + 0.5);
+      } else {
+        w = (int)(h * aspect + 0.5);
+      }
+
+      if (wParam == WMSZ_LEFT || wParam == WMSZ_TOPLEFT ||
+          wParam == WMSZ_BOTTOMLEFT) {
+        r->left = r->right - (w + chrome_w);
+      } else {
+        r->right = r->left + (w + chrome_w);
+      }
+      if (wParam == WMSZ_TOP || wParam == WMSZ_TOPLEFT ||
+          wParam == WMSZ_TOPRIGHT) {
+        r->top = r->bottom - (h + chrome_h);
+      } else {
+        r->bottom = r->top + (h + chrome_h);
+      }
+      return TRUE;
+    }
+
     case WM_COMMAND:
       switch (LOWORD(wParam)) {
         case kIdQuit:
@@ -573,8 +755,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
           ToggleFullscreen(hwnd);
           return 0;
         case kIdFit:
-          g_app.settings.fit_window = true;
-          fp::SaveSettings(g_app.settings);
+          MatchPictureAspect(hwnd);
           InvalidateRect(hwnd, nullptr, TRUE);
           return 0;
         case kIdActual:
@@ -597,6 +778,29 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
           return 0;
         case kIdRecents:
           fp::SendToPhone("KEY recents");
+          return 0;
+        case kIdMinimizeToTray:
+          ShowWindow(hwnd, SW_HIDE);
+          return 0;
+        case kIdShowWindow:
+          ShowFromTray(hwnd);
+          return 0;
+        case kIdTrayBehaviour:
+          g_app.settings.minimize_to_tray = !g_app.settings.minimize_to_tray;
+          fp::SaveSettings(g_app.settings);
+          CheckMenuItem(GetMenu(hwnd), kIdTrayBehaviour,
+                        MF_BYCOMMAND |
+                            (g_app.settings.minimize_to_tray ? MF_CHECKED
+                                                             : MF_UNCHECKED));
+          return 0;
+        case kIdTrayQuit:
+          PostMessageW(hwnd, WM_CLOSE, 0, 0);
+          return 0;
+        case kIdCopyFromPhone:
+          CopyFromPhone();
+          return 0;
+        case kIdPasteToPhone:
+          PasteToPhone();
           return 0;
         case kIdNewPin:
           NewPin(hwnd);
@@ -621,6 +825,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
     case WM_DESTROY:
       g_back.Release();
+      RemoveTrayIcon();
       PostQuitMessage(0);
       return 0;
   }
@@ -963,6 +1168,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   ShowWindow(g_app.hwnd, show);
   UpdateWindow(g_app.hwnd);
   SetTimer(g_app.hwnd, 1, 1000, nullptr);
+  AddTrayIcon(g_app.hwnd);
 
   if (!fp::StartAllServers()) {
     MessageBoxW(g_app.hwnd,

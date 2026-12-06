@@ -252,6 +252,41 @@ std::string HmacSha256Hex(const std::string& key, const std::string& msg) {
 
 uint64_t NowMs() { return GetTickCount64(); }
 
+std::string ReadClipboardUtf8(HWND owner) {
+  std::string text;
+  if (!OpenClipboard(owner)) return text;
+  HANDLE handle = GetClipboardData(CF_UNICODETEXT);
+  if (handle) {
+    const wchar_t* raw = (const wchar_t*)GlobalLock(handle);
+    if (raw) {
+      text = WideToUtf8(raw);
+      GlobalUnlock(handle);
+    }
+  }
+  CloseClipboard();
+  return text;
+}
+
+bool WriteClipboardUtf8(HWND owner, const std::string& text) {
+  std::wstring wide = Utf8ToWide(text);
+  if (!OpenClipboard(owner)) return false;
+  EmptyClipboard();
+  size_t bytes = (wide.size() + 1) * sizeof(wchar_t);
+  HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
+  bool ok = false;
+  if (memory) {
+    void* dst = GlobalLock(memory);
+    if (dst) {
+      memcpy(dst, wide.c_str(), bytes);
+      GlobalUnlock(memory);
+      ok = SetClipboardData(CF_UNICODETEXT, memory) != nullptr;
+    }
+    if (!ok) GlobalFree(memory);
+  }
+  CloseClipboard();
+  return ok;
+}
+
 std::string Trim(const std::string& s) {
   size_t b = s.find_first_not_of(" \t\r\n");
   if (b == std::string::npos) return std::string();

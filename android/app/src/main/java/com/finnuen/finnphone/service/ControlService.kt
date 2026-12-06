@@ -49,6 +49,11 @@ class ControlService : AccessibilityService() {
     fun key(name: String): Boolean = current?.doKey(name) ?: false
 
     fun text(value: String): Boolean = current?.doText(value) ?: false
+
+    // What the phone's focused field holds. An app may not read the clipboard
+    // in the background on Android 10+, so this is the honest version of
+    // "copy from the phone".
+    fun copyFocusedText(): String? = current?.focusedText()
   }
 
   override fun onServiceConnected() {
@@ -158,6 +163,13 @@ class ControlService : AccessibilityService() {
         AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
         existing + value)
     return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, bundle)
+  }
+
+  private fun focusedText(): String? {
+    val root = rootInActiveWindow ?: return null
+    val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return null
+    val text = focused.text?.toString()
+    return if (text.isNullOrEmpty()) null else text
   }
 }
 

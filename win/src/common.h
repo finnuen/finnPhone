@@ -38,6 +38,11 @@ std::string RandomHex(size_t bytes);
 bool ConstantTimeEquals(const std::string& a, const std::string& b);
 std::string HmacSha256Hex(const std::string& key, const std::string& msg);
 
+// The Windows clipboard as UTF-8. owner may be any window; the control thread
+// uses the main window.
+std::string ReadClipboardUtf8(HWND owner);
+bool WriteClipboardUtf8(HWND owner, const std::string& text);
+
 // ---------------------------------------------------------------- misc
 uint64_t NowMs();
 std::string Trim(const std::string& s);

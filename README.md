@@ -58,7 +58,12 @@ Then, on the phone:
   tap and type. The mouse clicks and drags, the wheel scrolls, typing goes into
   the focused field, and the *Phone* menu has Back, Home and Recent apps.
 
-`F11` makes the picture full screen.
+`F11` makes the picture full screen. The window keeps the phone's shape: drag
+any edge and the other side follows, so there are never black bars. `Ctrl+V`
+pastes the Windows clipboard into the phone's focused field; `Ctrl+C` brings
+that field's text back to the Windows clipboard. The minimise button hides the
+window to the tray (double-click the tray icon to bring it back); turn that off
+in *File* if you would rather it went to the taskbar.
 
 ## Limits
 
@@ -68,6 +73,9 @@ Then, on the phone:
 - The lock screen and apps that block capture (`FLAG_SECURE`, most banking
   apps) show as black.
 - One phone at a time.
+- Android does not let an ordinary app read its clipboard in the background, so
+  "copy from the phone" means the text of the field that has focus, not whatever
+  you copied in another app.
 - The link is not encrypted yet: it is plain on the local network, guarded only
   by the PIN and the token. Do not use it on a network you do not trust.
 

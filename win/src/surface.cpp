@@ -33,6 +33,14 @@ bool FrameSurface::Empty() const {
   return frame_.bgra.empty();
 }
 
+bool FrameSurface::Size(int* w, int* h) const {
+  std::lock_guard<std::mutex> lock(mu_);
+  if (frame_.bgra.empty()) return false;
+  if (w) *w = frame_.width;
+  if (h) *h = frame_.height;
+  return true;
+}
+
 namespace {
 inline uint8_t Clamp8(int v) {
   if (v < 0) return 0;
@@ -44,15 +52,16 @@ inline uint8_t Clamp8(int v) {
 // The classic integer BT.601 matrix, limited range. The phone's encoder is 8-bit
 // 4:2:0 and its output is what the eye judges, not a colourimeter.
 void Nv12ToBgra(const uint8_t* y_plane, int y_stride, const uint8_t* uv_plane,
-                int uv_stride, int width, int height, std::vector<uint8_t>& out) {
-  out.resize((size_t)width * (size_t)height * 4);
+                int uv_stride, int out_width, int out_height,
+                std::vector<uint8_t>& out) {
+  out.resize((size_t)out_width * (size_t)out_height * 4);
 
-  for (int y = 0; y < height; ++y) {
+  for (int y = 0; y < out_height; ++y) {
     const uint8_t* row_y = y_plane + (size_t)y * y_stride;
     const uint8_t* row_uv = uv_plane + (size_t)(y / 2) * uv_stride;
-    uint8_t* dst = out.data() + (size_t)y * width * 4;
+    uint8_t* dst = out.data() + (size_t)y * out_width * 4;
 
-    for (int x = 0; x < width; ++x) {
+    for (int x = 0; x < out_width; ++x) {
       int c = (int)row_y[x] - 16;
       if (c < 0) c = 0;
       int u = (int)row_uv[(x / 2) * 2] - 128;

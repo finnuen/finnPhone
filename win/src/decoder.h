@@ -24,6 +24,7 @@ class H264Decoder {
 
   bool Init();
   void Reset();
+  void SetCrop(int width, int height);
 
   // Returns true when a picture came out. The newest picture wins: older
   // frames produced by the same call are dropped, which is what a mirror wants.
@@ -42,6 +43,8 @@ class H264Decoder {
   bool output_set_ = false;
   int width_ = 0;
   int height_ = 0;
+  int crop_width_ = 0;
+  int crop_height_ = 0;
   LONGLONG time_ = 0;
   bool logged_first_ = false;
 };

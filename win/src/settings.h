@@ -24,6 +24,7 @@ struct Settings {
   std::string last_device;   // last phone that connected
   bool tether_enabled = true;
   bool fit_window = true;
+  bool minimize_to_tray = true;
   int scale_percent = 100;   // 100 = fit; other values are percentages of 1:1
   uint64_t last_update_check_ms = 0;
 };

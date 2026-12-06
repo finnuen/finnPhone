@@ -152,13 +152,23 @@ bool H264Decoder::ConvertSample(IMFSample* sample, std::vector<uint8_t>& out,
     return false;
   }
 
-  Nv12ToBgra(data, (int)stride, data + y_size, (int)stride, width, height, out);
+  int out_w = width;
+  int out_h = height;
+  if (crop_width_ > 0 && crop_width_ < out_w) out_w = crop_width_;
+  if (crop_height_ > 0 && crop_height_ < out_h) out_h = crop_height_;
+
+  Nv12ToBgra(data, (int)stride, data + y_size, (int)stride, out_w, out_h, out);
   buffer->Unlock();
   buffer->Release();
 
-  w = width;
-  h = height;
+  w = out_w;
+  h = out_h;
   return true;
+}
+
+void H264Decoder::SetCrop(int width, int height) {
+  crop_width_ = width;
+  crop_height_ = height;
 }
 
 bool H264Decoder::Drain(std::vector<uint8_t>& out, int& w, int& h,

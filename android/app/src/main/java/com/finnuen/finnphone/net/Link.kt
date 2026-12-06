@@ -212,6 +212,10 @@ object Link {
               val text = b64Decode(line.removePrefix("TEXT ").trim())
               if (text.isNotEmpty()) ControlService.text(text)
             }
+            line.startsWith("COPY") -> {
+              val text = ControlService.copyFocusedText()
+              if (!text.isNullOrEmpty()) send("CLIP " + b64Encode(text))
+            }
           }
         }
       } catch (_: Exception) {

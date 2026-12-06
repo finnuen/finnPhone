@@ -19,6 +19,7 @@ class FrameSurface {
   void Set(const uint8_t* bgra, int w, int h);
   void Clear();
   bool Copy(Frame& out) const;
+  bool Size(int* w, int* h) const;
   bool Empty() const;
 
  private:
@@ -26,8 +27,11 @@ class FrameSurface {
   Frame frame_;
 };
 
-// NV12 (limited range, 8 bit) to BGRA, per pixel, no libraries.
+// NV12 (limited range, 8 bit) to BGRA, per pixel, no libraries. Only the first
+// out_width x out_height pixels are converted: the decoder pads a frame to a
+// multiple of 16, and the padding decodes as bright green (Y=0, U=V=0).
 void Nv12ToBgra(const uint8_t* y_plane, int y_stride, const uint8_t* uv_plane,
-                int uv_stride, int width, int height, std::vector<uint8_t>& out);
+                int uv_stride, int out_width, int out_height,
+                std::vector<uint8_t>& out);
 
 }  // namespace fp
