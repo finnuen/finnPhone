@@ -152,6 +152,33 @@ read it. Never edit a version anywhere else.
 - **`applicationId`** is `com.finnuen.finnphone`. Changing it means nobody can
   update over the old copy.
 
+## Startup order
+
+`wWinMain` does these in this order, and the order matters:
+
+1. `fp::LogInit`, `CoInitializeEx`, `MFStartup`, `fp::NetInit`
+2. `fp::LoadSettings`
+3. window class, menu, window, fonts, `ShowWindow`, the one-second timer, tray icon
+4. `fp::StartAllServers` (control, video, discovery, proxy)
+5. `fp::AdbStart` (the reverse tunnel needs the listeners to exist)
+6. the update check, if it has been a day
+7. the message loop
+
+Anything after step 3 may `PostMessage` to the window; anything before it has no
+window to post to. On the phone, `App.onCreate` opens the settings file before
+anything reads it, and the services are started only from the screen or the
+notification.
+
+## Marked ground - do not edit
+
+- `android\app\libs\hev-socks5-tunnel.aar` - a vendored release (2.20.0). Replacing
+  it is a deliberate act, not an edit.
+- `win\build\generated\version_generated.h`, `version_rc.h`, and the Android
+  `BuildConfig` - written by the build from `VERSION`.
+- `build\`, `win\build\`, `android\app\build\`, `android\.gradle\` - output, lost
+  on the next build.
+- `VERSION` - only `tools\bump-version.ps1` writes it.
+
 ## Recipes
 
 **A setting.** `win\src\settings.h` and `settings.cpp` (read and write, with a

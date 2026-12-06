@@ -25,6 +25,7 @@ import com.finnuen.finnphone.data.Settings
 import com.finnuen.finnphone.net.Discovery
 import com.finnuen.finnphone.net.Link
 import com.finnuen.finnphone.net.Proto
+import com.finnuen.finnphone.net.Updates
 import com.finnuen.finnphone.service.ControlService
 import com.finnuen.finnphone.service.MirrorService
 import com.finnuen.finnphone.service.TetherService
@@ -85,6 +86,8 @@ class MainActivity : ComponentActivity() {
         // (a service, or Android's own accessibility page) and can change while
         // it is open.
         var controlEnabled by remember { mutableStateOf(ControlService.isEnabledIn(this@MainActivity)) }
+        val updateAvailable by Updates.available.collectAsState()
+        LaunchedEffect(Unit) { Updates.check(this@MainActivity) }
         LaunchedEffect(Unit) {
           while (true) {
             tetherRunning = Settings.tetherRunning
@@ -103,11 +106,13 @@ class MainActivity : ComponentActivity() {
             tetherRunning = tetherRunning,
             mirrorRunning = mirrorRunning,
             controlEnabled = controlEnabled,
+            updateAvailable = updateAvailable,
             onConnect = { pc -> connect(pc, null) },
             onDisconnect = { disconnectEverything() },
             onStartMirror = { if (mirrorRunning) stopMirror() else startCapture() },
             onToggleTether = { if (tetherRunning) stopTether() else startTether() },
             onEnableControl = { openAccessibilitySettings() },
+            onOpenUpdate = { Updates.open(this@MainActivity) },
             onRefresh = { Discovery.refresh() })
 
         val target = pinTarget

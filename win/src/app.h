@@ -34,3 +34,4 @@ extern AppState g_app;
 #define WM_APP_SESSION (WM_APP + 1)
 #define WM_APP_FRAME (WM_APP + 2)
 #define WM_APP_TRAY (WM_APP + 3)
+#define WM_APP_UPDATE (WM_APP + 4)

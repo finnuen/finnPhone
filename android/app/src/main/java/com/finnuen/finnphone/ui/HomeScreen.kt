@@ -45,11 +45,13 @@ fun HomeScreen(
     tetherRunning: Boolean,
     mirrorRunning: Boolean,
     controlEnabled: Boolean,
+    updateAvailable: String?,
     onConnect: (Discovery.Pc) -> Unit,
     onDisconnect: () -> Unit,
     onStartMirror: () -> Unit,
     onToggleTether: () -> Unit,
     onEnableControl: () -> Unit,
+    onOpenUpdate: () -> Unit,
     onRefresh: () -> Unit,
 ) {
   Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -169,6 +171,22 @@ fun HomeScreen(
             message,
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodyMedium)
+      }
+
+      if (updateAvailable != null) {
+        Spacer(Modifier.height(20.dp))
+        Card(Modifier.fillMaxWidth()) {
+          Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+              Text("Version $updateAvailable is available", style = MaterialTheme.typography.titleSmall)
+              Text(
+                  "This is ${BuildConfig.VERSION_NAME}",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = onOpenUpdate) { Text("Open") }
+          }
+        }
       }
     }
   }

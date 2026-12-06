@@ -33,6 +33,9 @@ add_executable(finnPhone WIN32
   src/servers.cpp
   src/adb.cpp
   src/proxy.cpp
+  src/update_check.cpp
+  src/selftest.cpp
+  src/idle_screen.cpp
 )
 
 target_include_directories(finnPhone PRIVATE
