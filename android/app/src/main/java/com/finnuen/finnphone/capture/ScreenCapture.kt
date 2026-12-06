@@ -9,6 +9,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.projection.MediaProjection
 import android.os.Bundle
+import android.util.Log
 import android.view.WindowManager
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
@@ -21,6 +22,8 @@ import kotlin.math.min
 class ScreenCapture(
     private val context: Context,
     private val projection: MediaProjection,
+    private val overCable: Boolean,
+    private val maxEdgeHint: Int,
     private val sink: Sink,
 ) {
   interface Sink {
@@ -54,16 +57,24 @@ class ScreenCapture(
       screenH = 1280
     }
 
-    // 720p on the long edge: sharp enough to read, cheap enough to encode on a
-    // phone that is also doing something else.
-    val scale = min(1.0, 1280.0 / max(screenW, screenH))
+    // The cable has bandwidth to spare; Wi-Fi does not. A cable also gets the
+    // full 1080-class picture instead of a downscale that costs detail - unless
+    // the computer said it cannot decode that much.
+    val maxEdge = maxEdgeHint.toDouble()
+    val scale = min(1.0, maxEdge / max(screenW, screenH))
     var width = (screenW * scale).toInt() and 0xFFFFFFFE.toInt()
     var height = (screenH * scale).toInt() and 0xFFFFFFFE.toInt()
     if (width < 2) width = 2
     if (height < 2) height = 2
 
-    val bitrate = (width.toLong() * height.toLong() * 6L)
-        .coerceIn(2_000_000L, 12_000_000L).toInt()
+    // About 0.20 bits per pixel per frame on the cable, 0.12 over Wi-Fi: the
+    // difference between blocky text and clean text at this size.
+    val bitsPerPixel = if (overCable) 0.20 else 0.12
+    val bitrate = (width.toDouble() * height.toDouble() * 30.0 * bitsPerPixel)
+        .toLong()
+        .coerceIn(if (overCable) 6_000_000L else 3_000_000L,
+                  if (overCable) 30_000_000L else 12_000_000L)
+        .toInt()
 
     val encoder = try {
       MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
@@ -72,38 +83,54 @@ class ScreenCapture(
       return false
     }
 
-    val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
-    format.setInteger(
-        MediaFormat.KEY_COLOR_FORMAT,
-        MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-    format.setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-    format.setInteger(MediaFormat.KEY_FRAME_RATE, 30)
-    format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-    format.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
-    format.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel42)
-    format.setInteger(
-        MediaFormat.KEY_BITRATE_MODE,
-        MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
+    // High profile with CABAC compresses this kind of content markedly better
+    // than baseline at the same bitrate. Not every encoder takes it, so the
+    // attempts go down in quality until one is accepted.
+    val attempts = listOf(
+        Triple(MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+               MediaCodecInfo.CodecProfileLevel.AVCLevel51, true),
+        Triple(MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+               MediaCodecInfo.CodecProfileLevel.AVCLevel42, true),
+        Triple(MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline,
+               MediaCodecInfo.CodecProfileLevel.AVCLevel42, true),
+        Triple(-1, -1, false),
+    )
 
-    try {
-      encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-    } catch (e: Exception) {
-      // Some encoders refuse the profile or the rate control mode; the plain
-      // format works everywhere and is still decodable by the PC.
-      val plain = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
-      plain.setInteger(
+    var configured = false
+    for ((profile, level, withRateControl) in attempts) {
+      val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
+      format.setInteger(
           MediaFormat.KEY_COLOR_FORMAT,
           MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-      plain.setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-      plain.setInteger(MediaFormat.KEY_FRAME_RATE, 30)
-      plain.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-      try {
-        encoder.configure(plain, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-      } catch (inner: Exception) {
-        encoder.release()
-        sink.onError("The H.264 encoder refused this screen size.")
-        return false
+      format.setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+      format.setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+      format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+      if (profile >= 0) {
+        format.setInteger(MediaFormat.KEY_PROFILE, profile)
+        format.setInteger(MediaFormat.KEY_LEVEL, level)
       }
+      if (withRateControl) {
+        format.setInteger(
+            MediaFormat.KEY_BITRATE_MODE,
+            MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
+        format.setInteger(MediaFormat.KEY_PRIORITY, 0)
+      }
+      try {
+        encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        configured = true
+        Log.i(
+            "finnPhone",
+            "encoder ${encoder.name} ${width}x${height} profile=$profile level=$level " +
+                "bitrate=${bitrate / 1000}kbps cable=$overCable")
+        break
+      } catch (e: Exception) {
+        Log.w("finnPhone", "encoder refused profile=$profile level=$level: ${e.message}")
+      }
+    }
+    if (!configured) {
+      encoder.release()
+      sink.onError("The H.264 encoder refused every setting for this screen size.")
+      return false
     }
 
     val surface = encoder.createInputSurface()

@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "common.h"
+#include "gpu.h"
 #include "surface.h"
 
 namespace fp {
@@ -33,6 +34,8 @@ void H264Decoder::Reset() {
   height_ = 0;
   time_ = 0;
   logged_first_ = false;
+  using_gpu_ = false;
+  gpu_failed_ = false;
 }
 
 bool H264Decoder::Init() {
@@ -55,11 +58,23 @@ bool H264Decoder::Init() {
     attr->Release();
   }
 
+  if (gpu_ && gpu_->ready()) {
+    // Must be set before the output type, or the decoder allocates system
+    // memory samples and never touches the GPU.
+    HRESULT gpu_hr = mft_->ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER,
+                                         (ULONG_PTR)gpu_->manager());
+    if (SUCCEEDED(gpu_hr)) {
+      using_gpu_ = true;
+      LogLine("decoder: GPU decode attached");
+    } else {
+      LogLine("decoder: GPU decode refused (0x%08lx), software", (unsigned long)gpu_hr);
+    }
+  }
+
   IMFMediaType* in = nullptr;
   MFCreateMediaType(&in);
   in->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-  in->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
-  hr = mft_->SetInputType(0, in, 0);
+  in->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);  hr = mft_->SetInputType(0, in, 0);
   in->Release();
   if (FAILED(hr)) {
     LogLine("decoder: SetInputType(H264) failed 0x%08lx", (unsigned long)hr);
@@ -110,6 +125,43 @@ bool H264Decoder::SetOutputType() {
 
 bool H264Decoder::ConvertSample(IMFSample* sample, std::vector<uint8_t>& out,
                                 int& w, int& h) {
+  if (using_gpu_ && gpu_) {
+    IMFMediaBuffer* dxgi_buffer = nullptr;
+    if (SUCCEEDED(sample->GetBufferByIndex(0, &dxgi_buffer)) && dxgi_buffer) {
+      IMFDXGIBuffer* dxgi = nullptr;
+      if (SUCCEEDED(dxgi_buffer->QueryInterface(IID_PPV_ARGS(&dxgi))) && dxgi) {
+        ID3D11Texture2D* texture = nullptr;
+        UINT subresource = 0;
+        HRESULT hr = dxgi->GetResource(IID_PPV_ARGS(&texture));
+        dxgi->GetSubresourceIndex(&subresource);
+        bool ok = false;
+        if (SUCCEEDED(hr) && texture) {
+          int cw = crop_width_ > 0 && crop_width_ < width_ ? crop_width_ : width_;
+          int ch = crop_height_ > 0 && crop_height_ < height_ ? crop_height_ : height_;
+          int out_w = present_w_ > 0 ? present_w_ : cw;
+          int out_h = present_h_ > 0 ? present_h_ : ch;
+          ok = gpu_->Convert(texture, subresource, width_, height_, cw, ch, out_w,
+                             out_h, out);
+          texture->Release();
+          if (ok) {
+            w = out_w;
+            h = out_h;
+          }
+        }
+        dxgi->Release();
+        dxgi_buffer->Release();
+        if (ok) return true;
+        LogLine("decoder: GPU frame failed, falling back to software");
+        gpu_failed_ = true;
+        return false;
+      }
+      dxgi_buffer->Release();
+    }
+    LogLine("decoder: expected a D3D sample, got system memory");
+    gpu_failed_ = true;
+    return false;
+  }
+
   IMFMediaBuffer* buffer = nullptr;
   if (FAILED(sample->ConvertToContiguousBuffer(&buffer)) || !buffer) {
     return false;

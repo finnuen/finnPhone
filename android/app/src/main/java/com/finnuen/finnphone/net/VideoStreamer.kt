@@ -13,6 +13,7 @@ class VideoStreamer(
 ) {
   private var socket: Socket? = null
   private var out: OutputStream? = null
+  private var input: java.io.BufferedReader? = null
 
   @Synchronized
   fun connect(): Boolean {
@@ -26,10 +27,28 @@ class VideoStreamer(
       os.flush()
       socket = s
       out = os
+      input = java.io.BufferedReader(java.io.InputStreamReader(s.getInputStream(), Charsets.US_ASCII))
       true
     } catch (e: Exception) {
       android.util.Log.w("finnPhone", "video socket: ${e.message}")
       false
+    }
+  }
+
+  // The computer says how large a picture it can decode, in one line, before
+  // any frame flows. Null when it says nothing (an older build).
+  @Synchronized
+  fun readHint(timeoutMs: Int = 1500): String? {
+    val reader = input ?: return null
+    val s = socket ?: return null
+    return try {
+      s.soTimeout = timeoutMs
+      val line = reader.readLine()
+      s.soTimeout = 0
+      line
+    } catch (e: Exception) {
+      android.util.Log.w("finnPhone", "video hint: ${e.message}")
+      null
     }
   }
 
@@ -68,6 +87,7 @@ class VideoStreamer(
     }
     socket = null
     out = null
+    input = null
   }
 
   private fun putLe32(dst: ByteArray, offset: Int, value: Int) {

@@ -3,6 +3,7 @@
 #include "app.h"
 #include "common.h"
 #include "decoder.h"
+#include "gpu.h"
 #include "net.h"
 #include "proxy.h"
 
@@ -51,6 +52,9 @@ struct Session {
 
 std::mutex g_session_mu;
 std::shared_ptr<Session> g_session;
+
+// One device for every stream; the decoder attaches its manager per connection.
+GpuOutput g_gpu;
 
 SOCKET g_listen_control = INVALID_SOCKET;
 SOCKET g_listen_video = INVALID_SOCKET;
@@ -325,7 +329,17 @@ void HandleVideo(Conn conn) {
     return;
   }
 
+  // Tell the phone what this machine can decode, before it starts capturing.
+  // A software-only decoder cannot keep up with 860x1920 at 30 fps; a GPU one
+  // can, and the picture is sharper for it.
+  {
+    bool gpu = g_app.settings.gpu_decode && g_gpu.ready();
+    std::string hint = "SCALE " + std::to_string(gpu ? 1920 : 1280) + "\n";
+    conn.WriteAll(hint.data(), hint.size());
+  }
+
   H264Decoder decoder;
+  if (g_app.settings.gpu_decode && g_gpu.ready()) decoder.SetGpu(&g_gpu);
   std::vector<uint8_t> frame;
   std::vector<uint8_t> payload;
   int frames = 0;
@@ -367,12 +381,20 @@ void HandleVideo(Conn conn) {
     decoder.SetCrop(w, h);
 
     int ow = 0, oh = 0;
+    decoder.SetPresentSize(g_app.present_w.load(), g_app.present_h.load());
     if (decoder.Feed(payload.data(), payload.size(), frame, ow, oh)) {
       if (ow > 0 && oh > 0) {
         g_app.surface.Set(frame.data(), ow, oh);
         PostFrame();
         ++frames;
       }
+    } else if (decoder.GpuFailed()) {
+      // The GPU path did not survive the first frame; rebuild without it and
+      // ask the phone for a keyframe to start over.
+      LogLine("video: GPU decode failed, switching to software");
+      decoder.SetGpu(nullptr);
+      decoder.Reset();
+      RequestKeyframe();
     }
 
     if (frames == 1) {
@@ -549,6 +571,10 @@ bool StartAllServers() {
     LogLine("proxy: tether port %d is busy", g_app.settings.port_tether);
   }
 
+  if (g_app.settings.gpu_decode) {
+    g_gpu.Init();
+  }
+
   LogLine("servers: listening on %d (control) and %d (video), announcing on %d",
           g_app.settings.port_control, g_app.settings.port_video,
           g_app.settings.port_discovery);
@@ -559,6 +585,7 @@ void StopAllServers() {
   if (!g_running.exchange(false)) return;
 
   ProxyStop();
+  g_gpu.Shutdown();
 
   if (g_listen_control != INVALID_SOCKET) {
     closesocket(g_listen_control);

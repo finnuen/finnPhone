@@ -64,6 +64,7 @@ Settings LoadSettings() {
   s.tether_enabled = ReadInt(L"view", L"tether_enabled", 1, file) != 0;
   s.fit_window = ReadInt(L"view", L"fit_window", 1, file) != 0;
   s.minimize_to_tray = ReadInt(L"view", L"minimize_to_tray", 1, file) != 0;
+  s.gpu_decode = ReadInt(L"view", L"gpu_decode", 1, file) != 0;
   s.scale_percent = ReadInt(L"view", L"scale_percent", 100, file);
   // Unix seconds, so a check a month ago is still a month ago after a reboot.
   {
@@ -107,6 +108,7 @@ void SaveSettings(const Settings& s) {
   WriteLine(file, L"view", L"tether_enabled", s.tether_enabled ? L"1" : L"0");
   WriteLine(file, L"view", L"fit_window", s.fit_window ? L"1" : L"0");
   WriteLine(file, L"view", L"minimize_to_tray", s.minimize_to_tray ? L"1" : L"0");
+  WriteLine(file, L"view", L"gpu_decode", s.gpu_decode ? L"1" : L"0");
   WriteLine(file, L"view", L"scale_percent", std::to_wstring(s.scale_percent));
   WriteLine(file, L"update", L"last_check_epoch",
             std::to_wstring(s.last_update_epoch));

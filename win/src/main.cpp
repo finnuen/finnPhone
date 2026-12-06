@@ -152,6 +152,7 @@ enum MenuId {
   kIdShowWindow,
   kIdTrayQuit,
   kIdCheckUpdate,
+  kIdGpuDecode,
 };
 
 WINDOWPLACEMENT g_saved_placement = {sizeof(WINDOWPLACEMENT)};
@@ -301,6 +302,8 @@ void PaintWindow(HWND hwnd) {
   fp::Frame frame;
   if (g_app.surface.Copy(frame) && frame.width > 0 && frame.height > 0) {
     RECT dst = FrameRect(rc, frame.width, frame.height);
+    g_app.present_w.store(dst.right - dst.left);
+    g_app.present_h.store(dst.bottom - dst.top);
 
     BITMAPINFO bi = {};
     bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -389,6 +392,11 @@ HMENU BuildMenu() {
   AppendMenuW(view, MF_STRING, kIdFullscreen, L"&Full screen\tF11");
   AppendMenuW(view, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(view, MF_STRING, kIdFit, L"Fit window to &picture");
+  AppendMenuW(view, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(view, MF_STRING, kIdGpuDecode, L"&GPU decoding");
+  CheckMenuItem(view, kIdGpuDecode,
+                MF_BYCOMMAND | (g_app.settings.gpu_decode ? MF_CHECKED
+                                                          : MF_UNCHECKED));
   AppendMenuW(menu, MF_POPUP, (UINT_PTR)view, L"&View");
 
   HMENU phone = CreatePopupMenu();
@@ -746,6 +754,17 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
           return 0;
         case kIdCheckUpdate:
           fp::StartUpdateCheck(hwnd, true);
+          return 0;
+        case kIdGpuDecode:
+          g_app.settings.gpu_decode = !g_app.settings.gpu_decode;
+          fp::SaveSettings(g_app.settings);
+          CheckMenuItem(GetMenu(hwnd), kIdGpuDecode,
+                        MF_BYCOMMAND |
+                            (g_app.settings.gpu_decode ? MF_CHECKED
+                                                       : MF_UNCHECKED));
+          MessageBoxW(hwnd,
+                      L"Takes effect the next time the phone starts mirroring.",
+                      L"GPU decoding", MB_OK | MB_ICONINFORMATION);
           return 0;
         case kIdNewPin:
           NewPin(hwnd);

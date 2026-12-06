@@ -143,7 +143,24 @@ class MirrorService : Service() {
       Log.i(TAG, "video connected to $host:$videoPort")
       video = streamer
 
-      val cap = ScreenCapture(this@MirrorService, mediaProjection, object : ScreenCapture.Sink {
+      // The computer says how big a picture it can decode. Over the cable that
+      // is 1920 when it has a GPU decoder and 1280 when it does not.
+      var maxEdge = if (host == "127.0.0.1") 1920 else 1280
+      val hint = streamer.readHint()
+      if (hint != null) {
+        Log.i(TAG, "video hint: $hint")
+        val parts = hint.trim().split(' ')
+        if (parts.size >= 2 && parts[0] == "SCALE") {
+          val edge = parts[1].toIntOrNull()
+          if (edge != null && edge in 480..2160) maxEdge = edge
+        }
+      } else {
+        Log.i(TAG, "video hint: none, using $maxEdge")
+      }
+
+      val cap = ScreenCapture(this@MirrorService, mediaProjection, host == "127.0.0.1",
+        maxEdge,
+        object : ScreenCapture.Sink {
         override fun onFrame(flags: Int, width: Int, height: Int, data: ByteArray, length: Int) {
           streamer.send(flags, width, height, data, length)
         }

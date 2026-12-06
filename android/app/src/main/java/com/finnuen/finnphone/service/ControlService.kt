@@ -148,21 +148,42 @@ class ControlService : AccessibilityService() {
     return performGlobalAction(action)
   }
 
-  // Typing without an input method: the focused editable field has its text
-  // replaced with itself plus the new characters.
+  // Typing without an input method: the focused field gets its text with the
+  // new characters inserted at the caret. The field's text is not the same as
+  // its hint - a search bar that shows "Search" as its text would otherwise
+  // swallow the first thing typed.
   private fun doText(value: String): Boolean {
     val root = rootInActiveWindow ?: return false
     val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
     if (focused == null) {
-      Log.i(TAG, "no focused field for text")
+      Log.i(TAG, "text: nothing focused")
       return false
     }
-    val existing = focused.text?.toString().orEmpty()
+    if (!focused.isEditable) {
+      Log.i(TAG, "text: focused node is not editable")
+      return false
+    }
+
+    val hint = if (android.os.Build.VERSION.SDK_INT >= 26) {
+      focused.hintText?.toString()
+    } else {
+      null
+    }
+    var existing = focused.text?.toString().orEmpty()
+    if (!hint.isNullOrEmpty() && existing == hint) existing = ""
+
+    val selectionStart = focused.textSelectionStart
+    val selectionEnd = focused.textSelectionEnd
+    val start = selectionStart.coerceIn(0, existing.length)
+    val end = selectionEnd.coerceIn(start, existing.length)
+    val updated = existing.substring(0, start) + value + existing.substring(end)
+
     val bundle = Bundle()
     bundle.putCharSequence(
-        AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-        existing + value)
-    return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, bundle)
+        AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
+    val ok = focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, bundle)
+    Log.i(TAG, "text: ${value.length} chars at $start..$end of ${existing.length} -> $ok")
+    return ok
   }
 
   private fun focusedText(): String? {

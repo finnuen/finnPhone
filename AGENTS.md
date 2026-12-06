@@ -64,6 +64,7 @@ Needed, and the build says which one is missing rather than half-succeeding:
 | `win\src\proxy.cpp` | SOCKS5 for the tether: auth, CONNECT, UDP in TCP |
 | `win\src\adb.cpp` | finds adb, watches `adb devices`, keeps the reverse tunnel |
 | `win\src\decoder.cpp` | H.264 → NV12 through the Media Foundation decoder MFT |
+| `win\src\gpu.cpp` | D3D11 device for hardware decode, and the video processor that does NV12 → BGRA and the scaling |
 | `win\src\surface.cpp` | NV12 → BGRA and the shared "latest frame" surface |
 | `win\src\net.cpp` | sockets, line reader, exact reads |
 | `win\src\settings.cpp` | `%LOCALAPPDATA%\finnPhone\settings.ini`, one file |
@@ -146,9 +147,23 @@ read it. Never edit a version anywhere else.
   every fit — that is why the fit did nothing until it dropped to 220 px.
   `WM_SIZE` re-fits, and it does nothing when the width already matches, which is
   what stops it from looping.
+- **GPU decoding is the default and the hint decides the picture size.** The PC
+  answers `VIDEO 1 <sid>` with `SCALE <edge>`: 1920 with a GPU decoder, 1280
+  without. A software decoder cannot keep up with 860x1920 at 30 fps — measured
+  at 107% of a core with the picture stuck on its first frame — while a GPU one
+  does it at about 24% under motion and 0.6% still. Changing one side of that
+  negotiation alone leaves one machine unable to display.
+- **The encoder settings are chosen, not inherited.** High profile with CABAC at
+  about 0.20 bits per pixel per frame on the cable (0.12 over Wi-Fi) is what
+  makes text readable; baseline at a few Mbit/s is blocky. The chain falls back
+  profile by profile until the encoder accepts one, and logs which it got.
+- **Text goes in at the caret, and a field's hint is not its text.** Compare
+  `text` with `hintText` (API 26+), then insert at `textSelectionStart`; appending
+  to the hint is what produced `<placeholder>lorem ipsum`.
 - **The decoder pads to a multiple of 16 and the padding decodes bright green.**
   The stream header carries the real width, `SetCrop` passes it on, and
-  `Nv12ToBgra` converts only that part.
+  `Nv12ToBgra` converts only that part. The GPU path crops with the video
+  processor's source rectangle.
 - **`applicationId`** is `com.finnuen.finnphone`. Changing it means nobody can
   update over the old copy.
 

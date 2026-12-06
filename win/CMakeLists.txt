@@ -36,6 +36,7 @@ add_executable(finnPhone WIN32
   src/update_check.cpp
   src/selftest.cpp
   src/idle_screen.cpp
+  src/gpu.cpp
 )
 
 target_include_directories(finnPhone PRIVATE
@@ -60,6 +61,9 @@ target_link_libraries(finnPhone PRIVATE
   comctl32
   iphlpapi
   winhttp
+  d3d11
+  dxgi
+  d3d10
   mfplat
   mfuuid
   mf

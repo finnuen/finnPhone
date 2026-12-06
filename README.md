@@ -60,10 +60,15 @@ Then, on the phone:
 
 `F11` makes the picture full screen. The window keeps the phone's shape: drag
 any edge and the other side follows, so there are never black bars. `Ctrl+V`
-pastes the Windows clipboard into the phone's focused field; `Ctrl+C` brings
-that field's text back to the Windows clipboard. The minimise button hides the
-window to the tray (double-click the tray icon to bring it back); turn that off
-in *File* if you would rather it went to the taskbar.
+pastes the Windows clipboard into the phone's focused field, at the caret;
+`Ctrl+C` brings that field's text back to the Windows clipboard. The minimise
+button hides the window to the tray (double-click the tray icon to bring it
+back); turn that off in *File* if you would rather it went to the taskbar.
+
+The mirror decodes on the GPU by default (*View → GPU decoding* turns that off),
+and the phone sends a 1920-long-edge picture when the computer can decode it,
+1280 when it cannot. The cable therefore carries about 10 Mbit/s of High-profile
+H.264, which is what keeps text sharp instead of blocky.
 
 ## Limits
 

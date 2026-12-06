@@ -99,7 +99,16 @@ The phone connects and identifies:
 VIDEO 1 <sid>
 ```
 
-then repeats packets until the socket closes:
+The computer answers with one line before any frame arrives:
+
+```
+SCALE <max-long-edge>
+```
+
+That is its honest decoding capability: 1920 when it has a GPU decoder, 1280
+when it does not. The phone picks its capture size from it, so a software-only
+computer gets a size its decoder can actually keep up with. A phone that does
+not see the line falls back to 1920 over the cable and 1280 over Wi-Fi.
 
 ```
 uint32 le  payload length      (everything after this field)
