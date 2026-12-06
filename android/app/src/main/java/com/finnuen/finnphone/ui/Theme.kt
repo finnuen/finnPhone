@@ -23,6 +23,15 @@ private val Scheme = darkColorScheme(
     onSurface = Color(0xFFE8EFFA),
     surfaceVariant = Color(0xFF1C2A3D),
     onSurfaceVariant = Color(0xFFA9BBD4),
+    // Material derives these from the hue otherwise, which lands on a purple
+    // grey; pinning them keeps every card on the same blue.
+    surfaceContainerLowest = Color(0xFF0B1220),
+    surfaceContainerLow = Color(0xFF101A28),
+    surfaceContainer = Color(0xFF131E2C),
+    surfaceContainerHigh = Color(0xFF1A2637),
+    surfaceContainerHighest = Color(0xFF202E42),
+    inverseSurface = Color(0xFFE8EFFA),
+    inverseOnSurface = Color(0xFF101A28),
     outline = Color(0xFF2C405C),
     outlineVariant = Color(0xFF22334A),
     error = Color(0xFFFF8A8A),
