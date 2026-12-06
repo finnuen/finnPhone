@@ -86,4 +86,5 @@ H.264, which is what keeps text sharp instead of blocky.
 
 ## Licence
 
-GPL-3.0. See [LICENSE](LICENSE).
+GPL-3.0. See [LICENSE](LICENSE). The tunnel library is MIT and described in
+[THIRD-PARTY.md](THIRD-PARTY.md).
