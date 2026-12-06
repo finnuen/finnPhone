@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <objbase.h>
 #include <shellapi.h>
+#include <windowsx.h>
 #include <mfapi.h>
 
 #include <algorithm>
@@ -11,12 +12,14 @@
 #include <cwchar>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "adb.h"
 #include "app.h"
 #include "common.h"
 #include "net.h"
+#include "proxy.h"
 #include "servers.h"
 #include "surface.h"
 #include "version_generated.h"
@@ -24,6 +27,64 @@
 AppState g_app;
 
 namespace {
+
+// Where the picture is drawn inside the window: full screen draws and mouse
+// input must agree on this, so it lives in one place.
+RECT FrameRect(const RECT& client, int frame_width, int frame_height) {
+  int cw = client.right - client.left;
+  int ch = client.bottom - client.top;
+  double scale;
+  if (g_app.settings.fit_window) {
+    double sx = (double)cw / (double)frame_width;
+    double sy = (double)ch / (double)frame_height;
+    scale = sx < sy ? sx : sy;
+  } else {
+    scale = (double)g_app.settings.scale_percent / 100.0;
+  }
+  int dw = (int)(frame_width * scale);
+  int dh = (int)(frame_height * scale);
+  if (dw < 1) dw = 1;
+  if (dh < 1) dh = 1;
+  int dx = (cw - dw) / 2;
+  int dy = (ch - dh) / 2;
+  RECT r{dx, dy, dx + dw, dy + dh};
+  return r;
+}
+
+bool NormalizedPoint(int x, int y, float* fx, float* fy) {
+  fp::Frame frame;
+  if (!g_app.surface.Copy(frame)) return false;
+  RECT client;
+  GetClientRect(g_app.hwnd, &client);
+  RECT dst = FrameRect(client, frame.width, frame.height);
+  if (x < dst.left || x >= dst.right || y < dst.top || y >= dst.bottom) {
+    return false;
+  }
+  *fx = (float)(x - dst.left) / (float)(dst.right - dst.left);
+  *fy = (float)(y - dst.top) / (float)(dst.bottom - dst.top);
+  return true;
+}
+
+void SendPointer(const char* verb, float fx, float fy) {
+  char line[96];
+  snprintf(line, sizeof(line), "%s %.4f %.4f", verb, fx, fy);
+  fp::SendToPhone(line);
+}
+
+POINT g_press_point = {0, 0};
+uint64_t g_press_ms = 0;
+std::wstring g_typed;
+
+// Keystrokes are collected and sent as one block: the phone writes them into
+// the focused field with ACTION_SET_TEXT, which replaces the text rather than
+// inserting, so one call per word keeps the caret where the user expects.
+void FlushTyped() {
+  if (g_typed.empty()) return;
+  std::string utf8 = fp::WideToUtf8(g_typed);
+  fp::SendToPhone("TEXT " + fp::Base64Encode(utf8));
+  g_typed.clear();
+  if (g_app.hwnd) KillTimer(g_app.hwnd, 2);
+}
 
 const wchar_t kClassName[] = L"finnPhoneWindow";
 const wchar_t kTitleBase[] = L"finnPhone";
@@ -38,6 +99,9 @@ enum MenuId {
   kIdNewPin,
   kIdAbout,
   kIdOpenLog,
+  kIdBack,
+  kIdHome,
+  kIdRecents,
 };
 
 WINDOWPLACEMENT g_saved_placement = {sizeof(WINDOWPLACEMENT)};
@@ -73,6 +137,19 @@ void CreateFonts() {
 }
 
 // ---------------------------------------------------------------- painting
+
+std::wstring FormatBytes(uint64_t bytes) {
+  wchar_t text[64];
+  double mb = (double)bytes / (1024.0 * 1024.0);
+  if (mb >= 1024.0) {
+    swprintf(text, 64, L"%.2f GB", mb / 1024.0);
+  } else if (mb >= 1.0) {
+    swprintf(text, 64, L"%.1f MB", mb);
+  } else {
+    swprintf(text, 64, L"%.0f kB", (double)bytes / 1024.0);
+  }
+  return text;
+}
 
 void DrawCentered(HDC dc, RECT* area, const std::wstring& text, HFONT font,
                   COLORREF color) {
@@ -145,6 +222,15 @@ void PaintIdle(HDC dc, const RECT& rc) {
       y += MulDiv(34, (int)g_app.dpi, 96);
     }
 
+    if (fp::ProxyBytesDown() > 0 || fp::ProxyBytesUp() > 0) {
+      line = {cx - 520, y, cx + 520, y + 30};
+      std::wstring stats =
+          L"Through the computer: " + FormatBytes(fp::ProxyBytesDown()) +
+          L" down, " + FormatBytes(fp::ProxyBytesUp()) + L" up";
+      DrawCentered(dc, &line, stats, g_app.font_small, RGB(120, 210, 150));
+      y += MulDiv(34, (int)g_app.dpi, 96);
+    }
+
     line = {cx - 520, y, cx + 520, y + 60};
     DrawCentered(dc,
                  &line,
@@ -166,23 +252,7 @@ void PaintWindow(HWND hwnd) {
 
   fp::Frame frame;
   if (g_app.surface.Copy(frame) && frame.width > 0 && frame.height > 0) {
-    int cw = rc.right - rc.left;
-    int ch = rc.bottom - rc.top;
-
-    double scale;
-    if (g_app.settings.fit_window) {
-      double sx = (double)cw / (double)frame.width;
-      double sy = (double)ch / (double)frame.height;
-      scale = sx < sy ? sx : sy;
-    } else {
-      scale = (double)g_app.settings.scale_percent / 100.0;
-    }
-    int dw = (int)(frame.width * scale);
-    int dh = (int)(frame.height * scale);
-    if (dw < 1) dw = 1;
-    if (dh < 1) dh = 1;
-    int dx = (cw - dw) / 2;
-    int dy = (ch - dh) / 2;
+    RECT dst = FrameRect(rc, frame.width, frame.height);
 
     BITMAPINFO bi = {};
     bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -194,7 +264,8 @@ void PaintWindow(HWND hwnd) {
 
     SetStretchBltMode(dc, HALFTONE);
     SetBrushOrgEx(dc, 0, 0, nullptr);
-    StretchDIBits(dc, dx, dy, dw, dh, 0, 0, frame.width, frame.height,
+    StretchDIBits(dc, dst.left, dst.top, dst.right - dst.left,
+                  dst.bottom - dst.top, 0, 0, frame.width, frame.height,
                   frame.bgra.data(), &bi, DIB_RGB_COLORS, SRCCOPY);
   } else {
     PaintIdle(dc, rc);
@@ -264,6 +335,12 @@ HMENU BuildMenu() {
   AppendMenuW(view, MF_STRING, kIdFit, L"&Fit to window");
   AppendMenuW(view, MF_STRING, kIdActual, L"&Actual size");
   AppendMenuW(menu, MF_POPUP, (UINT_PTR)view, L"&View");
+
+  HMENU phone = CreatePopupMenu();
+  AppendMenuW(phone, MF_STRING, kIdBack, L"&Back");
+  AppendMenuW(phone, MF_STRING, kIdHome, L"&Home");
+  AppendMenuW(phone, MF_STRING, kIdRecents, L"Recent &apps");
+  AppendMenuW(menu, MF_POPUP, (UINT_PTR)phone, L"&Phone");
 
   HMENU conn = CreatePopupMenu();
   AppendMenuW(conn, MF_STRING, kIdSendKeyframe, L"Request &keyframe");
@@ -342,6 +419,84 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
       InvalidateRect(hwnd, nullptr, FALSE);
       return 0;
 
+    case WM_TIMER:
+      // Keeps the idle screen honest: the cable status and the tether counter
+      // move without anything else prompting a repaint.
+      if (wParam == 2) {
+        FlushTyped();
+        return 0;
+      }
+      if (g_app.surface.Empty()) InvalidateRect(hwnd, nullptr, FALSE);
+      return 0;
+
+    case WM_LBUTTONDOWN: {
+      float fx = 0, fy = 0;
+      int x = GET_X_LPARAM(lParam);
+      int y = GET_Y_LPARAM(lParam);
+      if (NormalizedPoint(x, y, &fx, &fy)) {
+        g_press_point.x = x;
+        g_press_point.y = y;
+        g_press_ms = fp::NowMs();
+        SetCapture(hwnd);
+      }
+      return 0;
+    }
+
+    case WM_LBUTTONUP: {
+      if (GetCapture() == hwnd) ReleaseCapture();
+      int x = GET_X_LPARAM(lParam);
+      int y = GET_Y_LPARAM(lParam);
+      float fx1 = 0, fy1 = 0, fx2 = 0, fy2 = 0;
+      if (!NormalizedPoint(g_press_point.x, g_press_point.y, &fx1, &fy1)) return 0;
+      if (!NormalizedPoint(x, y, &fx2, &fy2)) {
+        fx2 = fx1;
+        fy2 = fy1;
+      }
+      uint64_t held = fp::NowMs() - g_press_ms;
+      int dx = x - g_press_point.x;
+      int dy = y - g_press_point.y;
+      bool moved = (dx * dx + dy * dy) > 64;
+      if (!moved && held < 400) {
+        SendPointer("TAP", fx1, fy1);
+      } else {
+        char line[128];
+        long long ms = (long long)(held < 80 ? 80 : held);
+        snprintf(line, sizeof(line), "SWIPE %.4f %.4f %.4f %.4f %lld", fx1, fy1,
+                 fx2, fy2, ms);
+        fp::SendToPhone(line);
+      }
+      return 0;
+    }
+
+    case WM_MOUSEWHEEL: {
+      POINT p{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+      ScreenToClient(hwnd, &p);
+      float fx = 0, fy = 0;
+      if (NormalizedPoint(p.x, p.y, &fx, &fy)) {
+        float amount = -(float)GET_WHEEL_DELTA_WPARAM(wParam) / 120.0f;
+        char line[128];
+        snprintf(line, sizeof(line), "SCROLL %.4f %.4f %.2f", fx, fy, amount);
+        fp::SendToPhone(line);
+      }
+      return 0;
+    }
+
+    case WM_CHAR: {
+      wchar_t ch = (wchar_t)wParam;
+      if (ch == L'\r' || ch == L'\n') {
+        FlushTyped();
+        return 0;
+      }
+      if (ch == L'\b') {
+        if (!g_typed.empty()) g_typed.pop_back();
+        return 0;
+      }
+      if (ch < 32 || ch == 127) return 0;
+      g_typed.push_back(ch);
+      SetTimer(hwnd, 2, 400, nullptr);
+      return 0;
+    }
+
     case WM_SETCURSOR:
       if (g_app.fullscreen && LOWORD(lParam) == HTCLIENT) {
         SetCursor(nullptr);
@@ -384,6 +539,15 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
           return 0;
         case kIdSendKeyframe:
           fp::RequestKeyframe();
+          return 0;
+        case kIdBack:
+          fp::SendToPhone("KEY back");
+          return 0;
+        case kIdHome:
+          fp::SendToPhone("KEY home");
+          return 0;
+        case kIdRecents:
+          fp::SendToPhone("KEY recents");
           return 0;
         case kIdNewPin:
           NewPin(hwnd);
@@ -533,6 +697,154 @@ bool RunSelfTest() {
         conn.WriteLine("SIZE 1080 2408 0 440");
         Sleep(150);
 
+        // The tether is the point of the program, so it gets a real test: a
+        // SOCKS5 login as the live session, a CONNECT relayed to an echo
+        // server, and a UDP datagram through hev's UDP-in-TCP framing.
+        auto sid_fields = fp::SplitWs(reply);
+        std::string sid = sid_fields.size() > 2 ? sid_fields[2] : "";
+        check("tether: session id for the proxy", sid.size() == 32);
+
+        int echo_port = 0;
+        SOCKET echo_listener = fp::ListenTcp(0, &echo_port);
+        std::thread echo_thread([echo_listener]() {
+          SOCKET c = accept(echo_listener, nullptr, nullptr);
+          if (c != INVALID_SOCKET) {
+            char buffer[256];
+            int n = recv(c, buffer, sizeof(buffer), 0);
+            if (n > 0) send(c, buffer, n, 0);
+            closesocket(c);
+          }
+          closesocket(echo_listener);
+        });
+
+        int proxy_port = 0;
+        bool proxy_started = fp::ProxyStart(0, &proxy_port);
+        check("tether: proxy listens", proxy_started);
+
+        if (proxy_started) {
+          SOCKET raw_proxy = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+          sockaddr_in addr = {};
+          addr.sin_family = AF_INET;
+          addr.sin_port = htons((u_short)proxy_port);
+          inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+          bool connected_proxy =
+              connect(raw_proxy, (sockaddr*)&addr, sizeof(addr)) == 0;
+          check("tether: proxy accepts", connected_proxy);
+
+          if (connected_proxy) {
+            fp::Conn p(raw_proxy);
+            uint8_t greeting[3] = {0x05, 0x01, 0x02};
+            p.WriteAll(greeting, sizeof(greeting));
+            uint8_t method[2] = {0, 0};
+            p.ReadExact(method, 2, 3000);
+            check("tether: username/password method",
+                  method[0] == 0x05 && method[1] == 0x02);
+
+            uint8_t auth[2] = {0x01, (uint8_t)sid.size()};
+            p.WriteAll(auth, sizeof(auth));
+            p.WriteAll(sid.data(), sid.size());
+            uint8_t pass_len = 1;
+            p.WriteAll(&pass_len, 1);
+            p.WriteAll("x", 1);
+            uint8_t auth_reply[2] = {0, 1};
+            p.ReadExact(auth_reply, 2, 3000);
+            check("tether: session id accepted", auth_reply[1] == 0x00);
+
+            uint8_t request[10] = {0x05, 0x01, 0x00, 0x01, 127, 0, 0, 1,
+                                   (uint8_t)(echo_port >> 8),
+                                   (uint8_t)(echo_port & 0xFF)};
+            p.WriteAll(request, sizeof(request));
+            uint8_t reply_bytes[10] = {0};
+            p.ReadExact(reply_bytes, sizeof(reply_bytes), 3000);
+            check("tether: connect granted", reply_bytes[1] == 0x00);
+
+            p.WriteAll("hello", 5);
+            char back[5] = {0};
+            bool echoed = p.ReadExact(back, 5, 3000);
+            check("tether: bytes relayed",
+                  echoed && memcmp(back, "hello", 5) == 0);
+
+            p.Close();
+          }
+          fp::ProxyStop();
+        }
+        if (echo_thread.joinable()) echo_thread.join();
+
+        // UDP through the same kind of tunnel the phone opens.
+        {
+          SOCKET udp_echo = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+          sockaddr_in local = {};
+          local.sin_family = AF_INET;
+          local.sin_port = 0;
+          inet_pton(AF_INET, "127.0.0.1", &local.sin_addr);
+          bind(udp_echo, (sockaddr*)&local, sizeof(local));
+          int len = sizeof(local);
+          getsockname(udp_echo, (sockaddr*)&local, &len);
+          int udp_port = ntohs(local.sin_port);
+
+          std::thread udp_thread([udp_echo]() {
+            char buffer[512];
+            sockaddr_in from = {};
+            int from_len = sizeof(from);
+            int n = recvfrom(udp_echo, buffer, sizeof(buffer), 0,
+                             (sockaddr*)&from, &from_len);
+            if (n > 0) sendto(udp_echo, buffer, n, 0, (sockaddr*)&from, from_len);
+            closesocket(udp_echo);
+          });
+
+          int proxy_port = 0;
+          if (fp::ProxyStart(0, &proxy_port)) {
+            SOCKET raw_proxy = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+            sockaddr_in addr = {};
+            addr.sin_family = AF_INET;
+            addr.sin_port = htons((u_short)proxy_port);
+            inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+            if (connect(raw_proxy, (sockaddr*)&addr, sizeof(addr)) == 0) {
+              fp::Conn p(raw_proxy);
+              uint8_t greeting[3] = {0x05, 0x01, 0x02};
+              p.WriteAll(greeting, sizeof(greeting));
+              uint8_t method[2] = {0, 0};
+              p.ReadExact(method, 2, 3000);
+              uint8_t auth[2] = {0x01, (uint8_t)sid.size()};
+              p.WriteAll(auth, sizeof(auth));
+              p.WriteAll(sid.data(), sid.size());
+              uint8_t pass_len = 1;
+              p.WriteAll(&pass_len, 1);
+              p.WriteAll("x", 1);
+              uint8_t auth_reply[2] = {0, 1};
+              p.ReadExact(auth_reply, 2, 3000);
+
+              uint8_t request[10] = {0x05, 0x05, 0x00, 0x01, 127, 0, 0, 1,
+                                     (uint8_t)(udp_port >> 8),
+                                     (uint8_t)(udp_port & 0xFF)};
+              p.WriteAll(request, sizeof(request));
+              uint8_t reply_bytes[10] = {0};
+              p.ReadExact(reply_bytes, sizeof(reply_bytes), 3000);
+              check("tether: udp carrier opens", reply_bytes[1] == 0x00);
+
+              uint8_t frame[3 + 7 + 4] = {0x00, 0x04, 0x0A, 0x01, 127, 0, 0, 1,
+                                          (uint8_t)(udp_port >> 8),
+                                          (uint8_t)(udp_port & 0xFF),
+                                          'p', 'o', 'n', 'g'};
+              p.WriteAll(frame, sizeof(frame));
+
+              uint8_t head[3] = {0, 0, 0};
+              bool got_head = p.ReadExact(head, 3, 3000);
+              size_t data_len = ((size_t)head[0] << 8) | head[1];
+              size_t address_len = head[2] >= 3 ? head[2] - 3 : 0;
+              std::vector<uint8_t> rest(address_len + data_len);
+              bool got_rest =
+                  !rest.empty() && p.ReadExact(rest.data(), rest.size(), 3000);
+              check("tether: udp datagram relayed",
+                    got_head && got_rest && data_len == 4 &&
+                        memcmp(rest.data() + address_len, "pong", 4) == 0);
+              p.Close();
+            }
+            fp::ProxyStop();
+          }
+          if (udp_thread.joinable()) udp_thread.join();
+        }
+
         conn.Close();
         for (int i = 0; i < 40 && fp::HasSession(); ++i) Sleep(50);
         check("control: session clears on close", !fp::HasSession());
@@ -600,6 +912,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
 
   ShowWindow(g_app.hwnd, show);
   UpdateWindow(g_app.hwnd);
+  SetTimer(g_app.hwnd, 1, 1000, nullptr);
 
   if (!fp::StartAllServers()) {
     MessageBoxW(g_app.hwnd,

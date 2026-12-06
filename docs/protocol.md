@@ -51,12 +51,12 @@ HELLO 1 <name-b64> <nonce-hex> <auth>
 The PC answers one of:
 
 ```
-WELCOME 1 <sid-hex> <pc-name-b64>
-WELCOME 1 <sid-hex> <pc-name-b64> TOKEN <token-hex>
+WELCOME 1 <sid-hex> <pc-name-b64> VPORT <n> TPORT <n> [TOKEN <token-hex>]
 DENY <reason>
 ```
 
-`reason` is one of `pin`, `auth`, `busy`, `proto`, `locked`. `TOKEN` is present
+`reason` is one of `pin`, `auth`, `busy`, `proto`, `locked`. `VPORT` and `TPORT`
+are the video and tether ports, so the phone never guesses. `TOKEN` is present
 only when the phone authenticated with the PIN; the phone stores it and uses
 the HMAC form from then on.
 
@@ -76,16 +76,20 @@ KEYFRAME                          ask the phone for an IDR now
 STOP <reason>                     the PC is ending the session
 ```
 
-Control commands (milestone 3), PC → phone, coordinates are normalised to
+Control commands, PC → phone, coordinates are normalised to
 `0.0`–`1.0` of the screen:
 
 ```
 TAP <x> <y>
 SWIPE <x1> <y1> <x2> <y2> <ms>
-KEY <back|home|recents|power|volume-up|volume-down>
-TEXT <text-b64>
-CLIP <text-b64>                   set the clipboard, then paste on the phone
+SCROLL <x> <y> <direction>       direction > 0 scrolls down
+KEY <back|home|recents|notifications>
+TEXT <text-b64>                  appended to the focused field
 ```
+
+`TAP`, `SWIPE` and `SCROLL` become real gestures through the phone's
+`AccessibilityService`; `KEY` uses the accessibility global actions; `TEXT` sets
+the focused editable node's text to its own text plus the new characters.
 
 ## Video (5322)
 

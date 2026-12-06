@@ -1,6 +1,7 @@
 package com.finnuen.finnphone.net
 
 import com.finnuen.finnphone.data.Settings
+import com.finnuen.finnphone.service.ControlService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +29,7 @@ object Link {
       val port: Int,
       val pcName: String,
       val videoPort: Int,
+      val tetherPort: Int,
   )
 
   sealed class Outcome {
@@ -126,6 +128,12 @@ object Link {
       } else {
         Proto.VIDEO_PORT
       }
+      val tportAt = fields.indexOf("TPORT")
+      val tetherPort = if (tportAt > 0 && tportAt + 1 < fields.size) {
+        fields[tportAt + 1].toIntOrNull() ?: Proto.TETHER_PORT
+      } else {
+        Proto.TETHER_PORT
+      }
 
       s.soTimeout = 0
       socket = s
@@ -137,6 +145,7 @@ object Link {
           port = port,
           pcName = b64Decode(fields.getOrNull(3).orEmpty()).ifEmpty { "PC" },
           videoPort = videoPort,
+          tetherPort = tetherPort,
       )
       Settings.lastHost = host
       Settings.lastPort = port
@@ -171,6 +180,37 @@ object Link {
               message.value = "The computer ended the session."
               connected = false
               break
+            }
+            line.startsWith("TAP ") -> {
+              val p = line.removePrefix("TAP ").split(' ')
+              if (p.size >= 2) {
+                ControlService.tap(p[0].toFloatOrNull() ?: 0f, p[1].toFloatOrNull() ?: 0f)
+              }
+            }
+            line.startsWith("SWIPE ") -> {
+              val p = line.removePrefix("SWIPE ").split(' ')
+              if (p.size >= 5) {
+                ControlService.swipe(
+                    p[0].toFloatOrNull() ?: 0f,
+                    p[1].toFloatOrNull() ?: 0f,
+                    p[2].toFloatOrNull() ?: 0f,
+                    p[3].toFloatOrNull() ?: 0f,
+                    p[4].toLongOrNull() ?: 200L)
+              }
+            }
+            line.startsWith("SCROLL ") -> {
+              val p = line.removePrefix("SCROLL ").split(' ')
+              if (p.size >= 3) {
+                ControlService.scroll(
+                    p[0].toFloatOrNull() ?: 0.5f,
+                    p[1].toFloatOrNull() ?: 0.5f,
+                    p[2].toFloatOrNull() ?: 0f)
+              }
+            }
+            line.startsWith("KEY ") -> ControlService.key(line.removePrefix("KEY ").trim())
+            line.startsWith("TEXT ") -> {
+              val text = b64Decode(line.removePrefix("TEXT ").trim())
+              if (text.isNotEmpty()) ControlService.text(text)
             }
           }
         }

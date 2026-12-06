@@ -16,6 +16,8 @@ void StopControlServerOnly();
 
 bool HasSession();
 std::string CurrentDevice();
+// True when sid is the id of the live session: the tether checks it.
+bool SessionSidMatches(const std::string& sid);
 
 // Both are safe to call from the window thread; they do nothing when no phone
 // is connected.

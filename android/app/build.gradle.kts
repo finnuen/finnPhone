@@ -16,7 +16,9 @@ android {
 
   defaultConfig {
     applicationId = "com.finnuen.finnphone"
-    minSdk = 24
+    // 29 because the tunnel library (hev-socks5-tunnel) is built for it, and
+    // because the mediaProjection foreground service type starts there anyway.
+    minSdk = 29
     targetSdk = 36
     versionCode = appVersionCode
     versionName = appVersion
@@ -64,6 +66,10 @@ dependencies {
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
   implementation(libs.kotlinx.coroutines.android)
+
+  // hev-socks5-tunnel 2.20.0, MIT: the userspace TCP/UDP stack that turns the
+  // VPN's tun device into SOCKS5 traffic. Vendored so the build needs no NDK.
+  implementation(files("libs/hev-socks5-tunnel.aar"))
 
   testImplementation(libs.junit)
 }

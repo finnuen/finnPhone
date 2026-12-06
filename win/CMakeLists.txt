@@ -32,6 +32,7 @@ add_executable(finnPhone WIN32
   src/decoder.cpp
   src/servers.cpp
   src/adb.cpp
+  src/proxy.cpp
 )
 
 target_include_directories(finnPhone PRIVATE

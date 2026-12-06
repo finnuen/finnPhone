@@ -10,11 +10,20 @@ C++17, Win32, Media Foundation) listens. `finnPhone.apk` (Android, Kotlin,
 Compose) always dials: the phone never accepts an inbound connection, which is
 why nothing on the phone needs a firewall rule or a port of its own.
 
-The phone captures its screen with `MediaProjection`, encodes H.264 with
-`MediaCodec`, and sends access units over one TCP connection. The computer
-decodes them with the system H.264 decoder MFT and blits the result with GDI.
-A second connection carries control (auth, keepalive, commands). A third will
-carry the phone's traffic when the tether is finished.
+The phone is the one with something to offer and something to fetch:
+
+- **Tether**: a `VpnService` on the phone hands its tun device to
+  `hev-socks5-tunnel`, which speaks SOCKS5 to the computer on port 5323. The
+  computer resolves and dials through its own connection. UDP travels inside
+  that TCP stream ("UDP in TCP"), so QUIC and DNS survive a cable-side tunnel.
+- **Mirror**: `MediaProjection` into a hardware H.264 encoder, access units over
+  port 5322; the computer decodes with the Media Foundation H.264 MFT and blits
+  with GDI.
+- **Control**: the computer writes `TAP`/`SWIPE`/`SCROLL`/`KEY`/`TEXT` lines on
+  port 5321; an `AccessibilityService` on the phone turns them into real
+  gestures.
+- **Cable**: `adb reverse` maps the phone's `127.0.0.1` ports to the computer,
+  and is set up and repaired by `win\src\adb.cpp`.
 
 ## Build
 
@@ -38,6 +47,10 @@ Needed, and the build says which one is missing rather than half-succeeding:
   `%LOCALAPPDATA%\Android\Sdk`). `android\local.properties` points at it and is
   not committed.
 
+**No NDK is needed.** The tunnel is `hev-socks5-tunnel` 2.20.0 (MIT), vendored as
+`android\app\libs\hev-socks5-tunnel.aar`; it carries the four `.so` files and the
+`hev.htproxy.TProxyService` binding. Replacing it means replacing that file.
+
 **Gradle 9.3.1 on this machine is broken** - every Kotlin DSL script fails with
 `NoSuchMethodError: Settings_gradle.<init>`. The wrapper therefore pins
 **9.9.2**, which works, and must stay pinned.
@@ -46,21 +59,24 @@ Needed, and the build says which one is missing rather than half-succeeding:
 
 | Path | What |
 | --- | --- |
-| `win\src\main.cpp` | window, menus, painting, full screen, `--selftest` |
-| `win\src\servers.cpp` | control and video listeners, discovery broadcast, session |
+| `win\src\main.cpp` | window, menus, painting, full screen, mouse and keys, `--selftest` |
+| `win\src\servers.cpp` | control and video listeners, discovery, session |
+| `win\src\proxy.cpp` | SOCKS5 for the tether: auth, CONNECT, UDP in TCP |
 | `win\src\adb.cpp` | finds adb, watches `adb devices`, keeps the reverse tunnel |
 | `win\src\decoder.cpp` | H.264 → NV12 through the Media Foundation decoder MFT |
 | `win\src\surface.cpp` | NV12 → BGRA and the shared "latest frame" surface |
 | `win\src\net.cpp` | sockets, line reader, exact reads |
 | `win\src\settings.cpp` | `%LOCALAPPDATA%\finnPhone\settings.ini`, one file |
-| `win\src\common.cpp` | logging, base64, hex, HMAC, random, `%LOCALAPPDATA%` |
-| `android\app\src\main\java\...\net\` | discovery, control link, video writer |
+| `android\...\net\` | discovery, control link, video writer, protocol primitives |
 | `android\...\capture\ScreenCapture.kt` | MediaProjection → MediaCodec |
 | `android\...\service\MirrorService.kt` | foreground service that owns capture |
+| `android\...\service\TetherService.kt` | VpnService + hev, the internet side |
+| `android\...\service\ControlService.kt` | accessibility gestures, input side |
 | `android\...\ui\HomeScreen.kt` | the whole phone UI |
 | `docs\protocol.md` | the wire format. Change it and both sides in one commit |
 | `tools\bump-version.ps1` | owns `VERSION` |
 | `tools\capture-window.ps1` | screenshots the exe's window and prints colour stats |
+| `tools\click-window.ps1` | clicks the exe at a normalised point, for testing |
 
 `VERSION` at the root is the only place the version lives. CMake and Gradle both
 read it. Never edit a version anywhere else.
@@ -68,43 +84,52 @@ read it. Never edit a version anywhere else.
 ## Tests
 
 - `finnPhone.exe --selftest` (also run by `.\build.ps1`): base64, hex, an HMAC
-  vector, NV12 black and white, the settings shapes, and a real socket pairing
-  round trip. Writes `%LOCALAPPDATA%\finnPhone\selftest.txt` and exits non-zero
-  on failure.
+  vector, NV12 black and white, the settings shapes, a real socket pairing round
+  trip, and a SOCKS5 CONNECT plus a UDP-in-TCP datagram relayed to local echo
+  servers. Writes `%LOCALAPPDATA%\finnPhone\selftest.txt`, exits non-zero on
+  failure.
 - `android:testDebugUnitTest`: protocol parsing and the base64/HMAC primitives,
   plain JVM, no device needed.
 - `tools\capture-window.ps1` grabs the exe's client area to a PNG and prints how
   many colours it holds. With nothing connected the window has a few hundred;
   with a mirror running it has thousands. That is the only way to check the
   picture without eyes.
+- `tools\click-window.ps1 -X 0.43 -Y 0.59` posts a click at a normalised point
+  of the picture, which is how a tap was checked against the phone's own
+  `uiautomator dump` coordinates.
 
 ## Things that must not change
 
 - **The ports and the WELCOME line.** `WELCOME 1 <sid> <name> VPORT <n>
-  [TOKEN <hex>]` is parsed positionally on the phone. The video packet header is
-  13 bytes: `u32 len`, `u8 flags`, `u32 width`, `u32 height`, and `len` counts
-  the 9 bytes after itself plus the payload. `docs\protocol.md` describes it.
+  TPORT <n> [TOKEN <hex>]` is parsed positionally on the phone. The video packet
+  header is 13 bytes: `u32 len`, `u8 flags`, `u32 width`, `u32 height`, and `len`
+  counts the 9 bytes after itself plus the payload.
+- **UDP in TCP framing.** `u16 datlen`, `u8 hdrlen`, then `atyp + addr + port`,
+  then the datagram, and **hdrlen counts the three bytes before it too**, so it
+  is `3 + address length`. hev-socks5-core does exactly that; getting it wrong
+  silently breaks DNS while TCP still works.
 - **The PIN and the token** live in `settings.ini`. The phone keeps the token in
   SharedPreferences under `finnphone`. Losing it just means pairing again; do not
   move either into the registry or into a code constant.
+- **The tether is authenticated by the session id.** The SOCKS5 username must
+  equal the live sid or the proxy refuses, which is what stops anything else on
+  the network from using the computer as an open proxy.
 - **`NetworkOnMainThreadException` is the trap here.** Every socket connect and
-  every MediaCodec call must run off the main thread. The service does its work
-  in `scope.launch(Dispatchers.IO)`; do not move it back.
+  every MediaCodec call must run off the main thread.
 - **The MediaProjection order**: `startForeground` with
   `FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION` first, then `getMediaProjection`,
   then `createVirtualDisplay`. Android 14+ throws otherwise.
+- **A VpnService bound by the system is not destroyed by `stopSelf`.** Close the
+  tun (`stopTunnel`) first; that is what removes the VPN and releases the binding.
 - **COM and Media Foundation on the video thread**: `CoInitializeEx` per thread
   and one `MFStartup` in `wWinMain`. Without them `CoCreateInstance` fails with
   `CO_E_NOTINITIALIZED`.
-- **Discovery sends from a socket bound to each adapter's own address.**
-  An unbound socket picks one interface by route metric; on a machine with both
-  a cable and Wi-Fi the phone then sits on the other interface and sees nothing.
-  `SendFrom` in `servers.cpp` is why this works; do not "simplify" it back to one
-  socket.
+- **Discovery sends from a socket bound to each adapter's own address.** An
+  unbound socket picks one interface by route metric; on a machine with both a
+  cable and Wi-Fi the phone then sits on the other interface and sees nothing.
 - **The `adb reverse` tunnel belongs to `adb.cpp`.** It re-applies every 15 s
   and when a different device appears, and removes only its own four ports on
-  exit. Do not call `adb reverse --remove-all`: that would take away tunnels
-  other tools are using.
+  exit. Do not call `adb reverse --remove-all`.
 - **`applicationId`** is `com.finnuen.finnphone`. Changing it means nobody can
   update over the old copy.
 
@@ -116,36 +141,35 @@ default), then wherever it is used. On the phone, `data\Settings.kt`. Never
 
 **A command from the computer to the phone.** Add the line to
 `docs\protocol.md`, send it from the PC, parse it in `Link.kt`'s read loop, and
-act on it in `MirrorService` or `ScreenCapture`. A command that changes the
-picture also needs a `KEYFRAME`.
+act on it in `MirrorService`, `TetherService` or `ControlService`. A command
+that changes the picture also needs a `KEYFRAME`.
 
 **A new pane or button on the phone.** `ui\HomeScreen.kt` only; it is one
 composable with no navigation.
 
 ## Known gaps
 
-These are on purpose and are the next work, in order:
-
-1. **Input** (milestone 3): the PC sends `TAP`/`SWIPE`/`KEY`/`TEXT`; the phone
-   needs a shell helper over USB (a small jar pushed by the PC, injected with
-   `InputManager`) and an `AccessibilityService` for Wi-Fi. The reverse tunnel
-   itself is already handled by `adb.cpp`.
-2. **Tether** (milestone 4): a SOCKS5 server on the PC (port 5323, sid as the
-   username) and a `VpnService` on the phone over `hev-socks5-tunnel`.
-3. **TLS** on every connection. Today the link is plaintext on the local
-   network and the PIN/token is the only check. This is the one known security
-   debt: fix it before the first public release.
-4. The update check in both programs.
-5. Rotation: the encoder is not rebuilt when the phone turns; the picture keeps
+1. **TLS.** The link is plaintext on the local network; the PIN and the token are
+   the only check. This is the one security debt: fix it before a public release.
+2. The update check in both programs.
+3. Rotation: the encoder is not rebuilt when the phone turns; the picture keeps
    the size it started with.
-6. A session does not move between Wi-Fi and the cable while it is running.
-   The transport is chosen when Connect is tapped, preferring the cable.
+4. A session does not move between Wi-Fi and the cable while it is running. The
+   transport is chosen when Connect is tapped, preferring the cable.
+5. Control over the cable uses the same accessibility gestures as over Wi-Fi, not
+   the smoother `InputManager` injection a cable-side helper would allow. Drags
+   are sent as one swipe when the mouse is released rather than tracked live.
 
 ## Gotchas
 
+- **Reinstalling the APK turns the accessibility service off.** Android does that
+  on purpose; the app says "Off - the computer can only watch" until it is
+  switched on again.
 - Android 16's screen-capture dialog has two pages and a "sharing scope" menu
   that defaults to *Share one app*. The app must be started with **Share entire
   screen** or it records an empty virtual display.
+- The "sharing scope" choice is a dropdown: tap the row showing *Share one app*,
+  then choose *Share entire screen*, then *Continue*, then *Start*.
 - The phone only shows its "This computer" row while the reverse tunnel exists.
   If the cable is plugged in and nothing appears, the window says why: no
   `adb.exe`, USB debugging not allowed, or the device offline.

@@ -1,36 +1,25 @@
 # finnPhone
 
-Your phone's screen on your computer, and your computer's internet on your
-phone. Two programs, one repository:
+Your phone's internet through your computer's cable, and your phone's screen on
+the computer. Two programs, one repository:
 
-- **finnPhone.exe** — Windows 10/11. Shows the phone, sends the mouse and
-  keyboard to it, and gives it a way out to the network.
-- **finnPhone.apk** — Android 7.0 and newer. Captures the screen, injects the
-  input, and routes the phone's traffic through the computer when asked.
+- **finnPhone.exe** — Windows 10/11. Gives the phone a way out to the network
+  through its own connection, and shows the phone's screen.
+- **finnPhone.apk** — Android 10 or newer. Routes its traffic through the
+  computer when asked, captures the screen, and takes the computer's taps.
 
-They find each other on their own: over the cable with `adb` (which is what
-gets used when a cable is plugged in), or over Wi-Fi on the same router.
-
-## Status
-
-1.0 is still being built. What works today:
-
-- The phone finds the computer over Wi-Fi on its own, and pairs with the PIN.
-- Mirroring works over Wi-Fi and over the cable. The cable is set up by the
-  computer itself with `adb reverse`, so nothing has to be typed.
-- The picture updates live: 30 fps, 574×1280, about 4 Mbit/s.
-
-Still to come: mouse and keyboard control, the internet tether, and TLS on the
-link. `AGENTS.md` tracks them.
+They find each other on their own: over the cable with `adb` (used whenever a
+cable is plugged in), or over Wi-Fi on the same router.
 
 ## Requirements
 
 - The computer: Windows 10 or 11.
-- The phone: Android 7.0 (API 24) or newer.
+- The phone: Android 10 (API 29) or newer.
 - Over the cable: USB debugging enabled on the phone, and `adb` on the computer
   (the Android platform-tools).
 - Over Wi-Fi: both on the same network, and Windows allowed to accept
   connections for `finnPhone.exe` on private networks the first time it runs.
+- Control is off until the accessibility service is switched on, on the phone.
 
 ## Building
 
@@ -56,23 +45,31 @@ narrow it down. What the build needs is written in [AGENTS.md](AGENTS.md).
 2. Plug the phone in, or keep both on the same Wi-Fi.
 3. Open finnPhone on the phone and tap the computer in the list.
 4. Type the PIN the first time. The phone remembers it afterwards.
-5. **Start mirroring** on the phone, then allow the screen capture.
 
-The picture appears in the window. `F11` makes it full screen; the mouse wheel
-and the keyboard follow.
+Then, on the phone:
 
-The phone keeps mirroring with its own screen off? No — the phone screen stays
-on while mirroring, because that is what Android lets an app capture without
-root.
+- **Use this computer's internet** routes all of the phone's traffic through
+  the computer: its cable, its speed, its address. Android asks once for
+  permission to set up the VPN. The button, or *Stop* in the notification, ends
+  it; losing the connection ends it too, so the phone is never left without
+  internet.
+- **Start mirroring** shows the screen on the computer. *Enable* next to
+  *Control* opens Android's accessibility page, which is what lets the computer
+  tap and type. The mouse clicks and drags, the wheel scrolls, typing goes into
+  the focused field, and the *Phone* menu has Back, Home and Recent apps.
+
+`F11` makes the picture full screen.
 
 ## Limits
 
-- Same network only. There is no relay, nothing goes through a server, and the
-  two devices must be able to reach each other directly.
+- Same network only, or a cable. There is no relay and nothing goes through a
+  server.
 - No audio.
 - The lock screen and apps that block capture (`FLAG_SECURE`, most banking
   apps) show as black.
 - One phone at a time.
+- The link is not encrypted yet: it is plain on the local network, guarded only
+  by the PIN and the token. Do not use it on a network you do not trust.
 
 ## Licence
 

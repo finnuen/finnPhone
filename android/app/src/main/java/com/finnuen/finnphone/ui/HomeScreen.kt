@@ -40,9 +40,13 @@ fun HomeScreen(
     session: Link.Session?,
     pcs: List<Discovery.Pc>,
     busy: Boolean,
+    tetherRunning: Boolean,
+    controlEnabled: Boolean,
     onConnect: (Discovery.Pc) -> Unit,
     onDisconnect: () -> Unit,
     onStartMirror: () -> Unit,
+    onToggleTether: () -> Unit,
+    onEnableControl: () -> Unit,
     onRefresh: () -> Unit,
 ) {
   Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -79,6 +83,41 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .height(56.dp)) {
           Text("Start mirroring", style = MaterialTheme.typography.titleMedium)
+        }
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = onToggleTether,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)) {
+          Text(
+              if (tetherRunning) "Stop using this internet" else "Use this computer's internet",
+              style = MaterialTheme.typography.titleMedium)
+        }
+        if (tetherRunning) {
+          Spacer(Modifier.height(8.dp))
+          Text(
+              "All traffic is going through the computer.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(14.dp))
+        Card(Modifier.fillMaxWidth()) {
+          Row(
+              Modifier.padding(16.dp),
+              verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+              Text("Control", style = MaterialTheme.typography.titleSmall)
+              Text(
+                  if (controlEnabled) "Ready - the computer can tap and type"
+                  else "Off - the computer can only watch",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (!controlEnabled) {
+              TextButton(onClick = onEnableControl) { Text("Enable") }
+            }
+          }
         }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) {

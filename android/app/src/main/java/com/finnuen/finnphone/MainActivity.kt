@@ -2,8 +2,10 @@ package com.finnuen.finnphone
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -21,7 +23,9 @@ import com.finnuen.finnphone.data.Settings
 import com.finnuen.finnphone.net.Discovery
 import com.finnuen.finnphone.net.Link
 import com.finnuen.finnphone.net.Proto
+import com.finnuen.finnphone.service.ControlService
 import com.finnuen.finnphone.service.MirrorService
+import com.finnuen.finnphone.service.TetherService
 import com.finnuen.finnphone.ui.HomeScreen
 import com.finnuen.finnphone.ui.PinDialog
 import kotlinx.coroutines.launch
@@ -37,6 +41,17 @@ class MainActivity : ComponentActivity() {
         val session = Link.session.value
         if (result.resultCode == Activity.RESULT_OK && data != null && session != null) {
           MirrorService.start(this, result.resultCode, data, session)
+        }
+      }
+
+  // Android asks once, outside the app, for permission to route its traffic.
+  private val vpnLauncher =
+      registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val session = Link.session.value
+        if (result.resultCode == Activity.RESULT_OK && session != null) {
+          TetherService.start(this, session)
+        } else {
+          Link.message.value = "The tunnel needs Android's permission to route traffic."
         }
       }
 
@@ -61,6 +76,8 @@ class MainActivity : ComponentActivity() {
         val message by Link.message.collectAsState()
         val session by Link.session.collectAsState()
         val pcs by Discovery.pcs.collectAsState()
+        val tetherRunning by TetherService.running.collectAsState()
+        val controlEnabled by ControlService.enabled.collectAsState()
 
         HomeScreen(
             phase = phase,
@@ -68,9 +85,13 @@ class MainActivity : ComponentActivity() {
             session = session,
             pcs = pcs,
             busy = busy,
+            tetherRunning = tetherRunning,
+            controlEnabled = controlEnabled,
             onConnect = { pc -> connect(pc, null) },
             onDisconnect = { Link.disconnect() },
             onStartMirror = { startCapture() },
+            onToggleTether = { if (tetherRunning) stopTether() else startTether() },
+            onEnableControl = { openAccessibilitySettings() },
             onRefresh = { Discovery.refresh() })
 
         val target = pinTarget
@@ -114,5 +135,25 @@ class MainActivity : ComponentActivity() {
 
   private fun startCapture() {
     captureLauncher.launch(projectionManager.createScreenCaptureIntent())
+  }
+
+  private fun startTether() {
+    val intent = VpnService.prepare(this)
+    if (intent != null) {
+      vpnLauncher.launch(intent)
+    } else {
+      val session = Link.session.value ?: return
+      TetherService.start(this, session)
+    }
+  }
+
+  private fun stopTether() {
+    startService(Intent(this, TetherService::class.java).setAction(TetherService.ACTION_STOP))
+  }
+
+  private fun openAccessibilitySettings() {
+    // Android owns this switch; the most an app may do is open the page.
+    val intent = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+    startActivity(intent)
   }
 }

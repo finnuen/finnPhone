@@ -1,3 +1,4 @@
 <resources>
   <string name="app_name">finnPhone</string>
+  <string name="accessibility_description">Lets the computer tap and swipe on this phone, the way a mouse does. finnPhone never reads what is on the screen.</string>
 </resources>

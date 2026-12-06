@@ -4,6 +4,7 @@
 #include "common.h"
 #include "decoder.h"
 #include "net.h"
+#include "proxy.h"
 
 #include <iphlpapi.h>
 #include <ipifcons.h>
@@ -213,7 +214,8 @@ void HandleControl(Conn conn) {
 
   std::string welcome =
       "WELCOME 1 " + sid + " " + Base64Encode(ComputerName()) + " VPORT " +
-      std::to_string(g_app.settings.port_video);
+      std::to_string(g_app.settings.port_video) + " TPORT " +
+      std::to_string(g_app.settings.port_tether);
   if (send_token) welcome += " TOKEN " + g_app.settings.token;
   session->Send(welcome);
 
@@ -517,6 +519,12 @@ bool StartAllServers() {
   g_thread_video = std::thread(VideoAcceptLoop);
   g_thread_discovery = std::thread(DiscoveryLoop);
 
+  // The tether listener is not fatal: the mirror works without it, and the
+  // phone says so when it cannot reach it.
+  if (!ProxyStart(g_app.settings.port_tether, nullptr)) {
+    LogLine("proxy: tether port %d is busy", g_app.settings.port_tether);
+  }
+
   LogLine("servers: listening on %d (control) and %d (video), announcing on %d",
           g_app.settings.port_control, g_app.settings.port_video,
           g_app.settings.port_discovery);
@@ -525,6 +533,8 @@ bool StartAllServers() {
 
 void StopAllServers() {
   if (!g_running.exchange(false)) return;
+
+  ProxyStop();
 
   if (g_listen_control != INVALID_SOCKET) {
     closesocket(g_listen_control);
@@ -580,6 +590,11 @@ std::string CurrentDevice() {
   std::lock_guard<std::mutex> lock(g_session_mu);
   if (!g_session) return std::string();
   return g_session->device;
+}
+
+bool SessionSidMatches(const std::string& sid) {
+  std::lock_guard<std::mutex> lock(g_session_mu);
+  return g_session && !g_session->closed.load() && g_session->sid == sid;
 }
 
 void SendToPhone(const std::string& line) {
