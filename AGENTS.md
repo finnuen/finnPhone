@@ -75,6 +75,8 @@ Needed, and the build says which one is missing rather than half-succeeding:
 | `android\...\service\ControlService.kt` | accessibility gestures, input side |
 | `android\...\ui\HomeScreen.kt` | the whole phone UI |
 | `docs\protocol.md` | the wire format. Change it and both sides in one commit |
+| `RELEASENOTE.md` | the body of the next release; its digests must match the files uploaded |
+| `assets\screenshot.png` | the picture the README shows |
 | `tools\bump-version.ps1` | owns `VERSION` |
 | `tools\make-icons.ps1` | builds every icon from `assets\icon-source.jpg` |
 | `win\src\theme.h` | the one palette the window draws with |
