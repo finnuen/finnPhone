@@ -192,10 +192,7 @@ notification.
 
 - `android\app\libs\hev-socks5-tunnel.aar` - a vendored release (2.20.0). Replacing
   it is a deliberate act, not an edit.
-- `assets\icon.png`, `assets\ico\`, `win\res\app.ico` and the Android
-  `res\mipmap-*\ic_launcher.png` - all written by `tools\make-icons.ps1` from
-  `assets\icon-source.jpg`. Change the source and run the tool; never retouch the
-  output.
+- `assets\icon.png`, `assets\ico\`, `win\res\app.ico`, the Android `res\mipmap-*\ic_launcher.png` and `res\drawable-*\ic_notification.png` - all written by `tools\make-icons.ps1` from `assets\icon-source.jpg` and `assets\notification-source.png`. Change the source and run the tool; never retouch the output.
 - `win\build\generated\version_generated.h`, `version_rc.h`, and the Android
   `BuildConfig` - written by the build from `VERSION`.
 - `build\`, `win\build\`, `android\app\build\`, `android\.gradle\` - output, lost

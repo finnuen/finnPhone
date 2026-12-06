@@ -129,6 +129,110 @@ public static class IconMaker {
             for (int i = 0; i < frames.Length; ++i) writer.Write(payload[i]);
         }
     }
+
+    // The status bar wants a white silhouette, not a picture: alpha comes from
+    // the darkness of the source, then the glyph is cropped, scaled with a
+    // small margin, thresholded and - at small sizes - grown by a pixel so the
+    // thin strokes survive.
+    public static void MakeNotification(string source, string resRoot, int[] sizes, double marginFraction) {
+        using (Bitmap src = new Bitmap(source)) {
+            int w = src.Width, h = src.Height;
+            bool[] solid = new bool[w * h];
+            int minX = w, minY = h, maxX = -1, maxY = -1;
+            for (int y = 0; y < h; ++y) {
+                for (int x = 0; x < w; ++x) {
+                    Color c = src.GetPixel(x, y);
+                    int lum = (c.R * 299 + c.G * 587 + c.B * 114) / 1000;
+                    bool ink = lum < 150;
+                    solid[y * w + x] = ink;
+                    if (ink) {
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+            }
+            if (maxX < 0) throw new InvalidOperationException("notification source has no dark pixels");
+
+            int cropW = maxX - minX + 1;
+            int cropH = maxY - minY + 1;
+            using (Bitmap crop = new Bitmap(cropW, cropH, PixelFormat.Format32bppArgb)) {
+                for (int y = 0; y < cropH; ++y) {
+                    for (int x = 0; x < cropW; ++x) {
+                        crop.SetPixel(x, y, solid[(minY + y) * w + (minX + x)]
+                            ? Color.FromArgb(255, 255, 255, 255)
+                            : Color.FromArgb(0, 0, 0, 0));
+                    }
+                }
+
+                foreach (int size in sizes) {
+                    int margin = Math.Max(1, (int)Math.Round(size * marginFraction));
+                    int box = size - margin * 2;
+                    double scale = Math.Min((double)box / cropW, (double)box / cropH);
+                    int drawW = Math.Max(1, (int)Math.Round(cropW * scale));
+                    int drawH = Math.Max(1, (int)Math.Round(cropH * scale));
+
+                    using (Bitmap canvas = new Bitmap(size, size, PixelFormat.Format32bppArgb)) {
+                        using (Graphics g = Graphics.FromImage(canvas)) {
+                            g.Clear(Color.Transparent);
+                            g.CompositingQuality = CompositingQuality.HighQuality;
+                            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                            g.DrawImage(crop, new Rectangle((size - drawW) / 2, (size - drawH) / 2, drawW, drawH));
+                        }
+
+                        // Crisp 1-bit edges, then a one pixel growth below 48 px.
+                        if (size <= 48) {
+                            using (Bitmap grown = new Bitmap(size, size, PixelFormat.Format32bppArgb)) {
+                                for (int y = 0; y < size; ++y) {
+                                    for (int x = 0; x < size; ++x) {
+                                        bool ink = false;
+                                        for (int dy = -1; dy <= 1 && !ink; ++dy) {
+                                            for (int dx = -1; dx <= 1 && !ink; ++dx) {
+                                                int nx = x + dx, ny = y + dy;
+                                                if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+                                                if (canvas.GetPixel(nx, ny).A >= 110) ink = true;
+                                            }
+                                        }
+                                        grown.SetPixel(x, y, ink
+                                            ? Color.FromArgb(255, 255, 255, 255)
+                                            : Color.FromArgb(0, 0, 0, 0));
+                                    }
+                                }
+                                string dir = Path.Combine(resRoot, DensityFor(size));
+                                Directory.CreateDirectory(dir);
+                                grown.Save(Path.Combine(dir, "ic_notification.png"), ImageFormat.Png);
+                            }
+                        } else {
+                            for (int y = 0; y < size; ++y) {
+                                for (int x = 0; x < size; ++x) {
+                                    Color c = canvas.GetPixel(x, y);
+                                    canvas.SetPixel(x, y, c.A >= 110
+                                        ? Color.FromArgb(255, 255, 255, 255)
+                                        : Color.FromArgb(0, 0, 0, 0));
+                                }
+                            }
+                            string dir = Path.Combine(resRoot, DensityFor(size));
+                            Directory.CreateDirectory(dir);
+                            canvas.Save(Path.Combine(dir, "ic_notification.png"), ImageFormat.Png);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static string DensityFor(int size) {
+        switch (size) {
+            case 24: return "drawable-mdpi";
+            case 36: return "drawable-hdpi";
+            case 48: return "drawable-xhdpi";
+            case 72: return "drawable-xxhdpi";
+            case 96: return "drawable-xxxhdpi";
+            default: return "drawable-nodpi";
+        }
+    }
 }
 '@
 
@@ -164,3 +268,12 @@ foreach ($size in $icoSizes) {
 $ico = Join-Path $root "win\res\app.ico"
 [IconMaker]::MakeIco($frames, $ico)
 Write-Output "windows: win\res\app.ico ($($icoSizes -join ', '))"
+
+# The notification / status bar icon: a white silhouette, one tone, from
+# assets\notification-source.png. Android tints this mask, so it must not carry
+# colour of its own.
+$notificationSource = Join-Path $root "assets\notification-source.png"
+if (Test-Path $notificationSource) {
+  [IconMaker]::MakeNotification($notificationSource, $android, @(24, 36, 48, 72, 96), 0.06)
+  Write-Output "android: drawable-*/ic_notification.png (24..96 px, white silhouette)"
+}
