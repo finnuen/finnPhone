@@ -1,6 +1,7 @@
 Direct download latest
 
 Windows 10/11  :  https://github.com/finnuen/finnPhone/releases/latest/download/finnPhone.exe
+
 Android        :  https://github.com/finnuen/finnPhone/releases/latest/download/finnPhone.apk
 
 # finnPhone
