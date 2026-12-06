@@ -13,10 +13,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.finnuen.finnphone.data.Settings
@@ -28,6 +30,7 @@ import com.finnuen.finnphone.service.MirrorService
 import com.finnuen.finnphone.service.TetherService
 import com.finnuen.finnphone.ui.HomeScreen
 import com.finnuen.finnphone.ui.PinDialog
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -77,7 +80,15 @@ class MainActivity : ComponentActivity() {
         val session by Link.session.collectAsState()
         val pcs by Discovery.pcs.collectAsState()
         val tetherRunning by TetherService.running.collectAsState()
-        val controlEnabled by ControlService.enabled.collectAsState()
+        // Polled rather than observed: the switch lives in Settings.Secure and
+        // can change while this screen is open (the user leaves to turn it on).
+        var controlEnabled by remember { mutableStateOf(ControlService.isEnabledIn(this@MainActivity)) }
+        LaunchedEffect(Unit) {
+          while (true) {
+            controlEnabled = ControlService.isEnabledIn(this@MainActivity)
+            delay(1500)
+          }
+        }
 
         HomeScreen(
             phase = phase,

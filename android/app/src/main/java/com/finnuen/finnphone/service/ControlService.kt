@@ -27,6 +27,17 @@ class ControlService : AccessibilityService() {
 
     fun isEnabled(): Boolean = current != null
 
+    // The setting, not the binding: Android owns this switch, and reading it
+    // back is the only way to say "on" that survives a process restart.
+    fun isEnabledIn(context: android.content.Context): Boolean {
+      val value = android.provider.Settings.Secure.getString(
+          context.contentResolver,
+          android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+      val full = context.packageName + "/" + ControlService::class.java.name
+      val short = context.packageName + "/.service.ControlService"
+      return value.split(':').any { it.equals(full, true) || it.equals(short, true) }
+    }
+
     fun tap(fx: Float, fy: Float): Boolean = current?.doTap(fx, fy) ?: false
 
     fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean =
