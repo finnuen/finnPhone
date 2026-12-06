@@ -48,6 +48,7 @@ Needed, and the build says which one is missing rather than half-succeeding:
 | --- | --- |
 | `win\src\main.cpp` | window, menus, painting, full screen, `--selftest` |
 | `win\src\servers.cpp` | control and video listeners, discovery broadcast, session |
+| `win\src\adb.cpp` | finds adb, watches `adb devices`, keeps the reverse tunnel |
 | `win\src\decoder.cpp` | H.264 → NV12 through the Media Foundation decoder MFT |
 | `win\src\surface.cpp` | NV12 → BGRA and the shared "latest frame" surface |
 | `win\src\net.cpp` | sockets, line reader, exact reads |
@@ -100,6 +101,10 @@ read it. Never edit a version anywhere else.
   a cable and Wi-Fi the phone then sits on the other interface and sees nothing.
   `SendFrom` in `servers.cpp` is why this works; do not "simplify" it back to one
   socket.
+- **The `adb reverse` tunnel belongs to `adb.cpp`.** It re-applies every 15 s
+  and when a different device appears, and removes only its own four ports on
+  exit. Do not call `adb reverse --remove-all`: that would take away tunnels
+  other tools are using.
 - **`applicationId`** is `com.finnuen.finnphone`. Changing it means nobody can
   update over the old copy.
 
@@ -123,7 +128,8 @@ These are on purpose and are the next work, in order:
 
 1. **Input** (milestone 3): the PC sends `TAP`/`SWIPE`/`KEY`/`TEXT`; the phone
    needs a shell helper over USB (a small jar pushed by the PC, injected with
-   `InputManager`) and an `AccessibilityService` for Wi-Fi.
+   `InputManager`) and an `AccessibilityService` for Wi-Fi. The reverse tunnel
+   itself is already handled by `adb.cpp`.
 2. **Tether** (milestone 4): a SOCKS5 server on the PC (port 5323, sid as the
    username) and a `VpnService` on the phone over `hev-socks5-tunnel`.
 3. **TLS** on every connection. Today the link is plaintext on the local
@@ -140,9 +146,12 @@ These are on purpose and are the next work, in order:
 - Android 16's screen-capture dialog has two pages and a "sharing scope" menu
   that defaults to *Share one app*. The app must be started with **Share entire
   screen** or it records an empty virtual display.
-- The `adb reverse` mappings (`tcp:5321`, `tcp:5322`) are what the phone sees as
-  `127.0.0.1`. Until the PC sets them up itself (milestone 3), set them by hand
-  when testing over the cable.
+- The phone only shows its "This computer" row while the reverse tunnel exists.
+  If the cable is plugged in and nothing appears, the window says why: no
+  `adb.exe`, USB debugging not allowed, or the device offline.
+- The `adb reverse` mappings (`tcp:5321` to `tcp:5324`) are what the phone sees
+  as `127.0.0.1`. Check them with `adb reverse --list` when the cable path
+  misbehaves; `adb.cpp` is the only thing that should be creating them.
 - Windows Firewall asks once per new exe path. A rebuilt binary with a new
   version in its name asks again.
 - Deleting a file goes to the Recycle Bin, never `Remove-Item`.

@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "adb.h"
 #include "app.h"
 #include "common.h"
 #include "net.h"
@@ -132,6 +133,17 @@ void PaintIdle(HDC dc, const RECT& rc) {
     DrawCentered(dc, &line, L"This computer: " + ComputerNameWide(),
                  g_app.font_small, RGB(200, 200, 210));
     y += MulDiv(34, (int)g_app.dpi, 96);
+
+    fp::AdbState adb = fp::AdbSnapshot();
+    if (!adb.message.empty()) {
+      line = {cx - 520, y, cx + 520, y + 30};
+      COLORREF colour = RGB(150, 150, 160);
+      if (adb.status == "ready") colour = RGB(120, 210, 150);
+      if (adb.status == "unauthorized") colour = RGB(230, 190, 110);
+      DrawCentered(dc, &line, fp::Utf8ToWide(adb.message), g_app.font_small,
+                   colour);
+      y += MulDiv(34, (int)g_app.dpi, 96);
+    }
 
     line = {cx - 520, y, cx + 520, y + 60};
     DrawCentered(dc,
@@ -601,12 +613,18 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     return 1;
   }
 
+  // The cable is a second, independent path: adb reverse makes the phone's
+  // 127.0.0.1 reach this program. It runs after the listeners are up, because
+  // the tunnel is useless until they are.
+  fp::AdbStart();
+
   MSG msg;
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
     TranslateMessage(&msg);
     DispatchMessageW(&msg);
   }
 
+  fp::AdbStop();
   fp::StopAllServers();
   DestroyFonts();
   fp::LogLine("exit");
