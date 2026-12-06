@@ -1,0 +1,109 @@
+package com.finnuen.finnphone
+
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.finnuen.finnphone.data.Settings
+import com.finnuen.finnphone.net.Discovery
+import com.finnuen.finnphone.net.Link
+import com.finnuen.finnphone.service.MirrorService
+import com.finnuen.finnphone.ui.HomeScreen
+import com.finnuen.finnphone.ui.PinDialog
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+  private lateinit var projectionManager: MediaProjectionManager
+  private var busy by mutableStateOf(false)
+  private var pinTarget by mutableStateOf<Discovery.Pc?>(null)
+
+  private val captureLauncher =
+      registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        val session = Link.session.value
+        if (result.resultCode == Activity.RESULT_OK && data != null && session != null) {
+          MirrorService.start(this, result.resultCode, data, session)
+        }
+      }
+
+  private val notificationPermission =
+      registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    projectionManager = getSystemService(MediaProjectionManager::class.java)
+
+    if (Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED) {
+      notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    Discovery.start()
+
+    setContent {
+      MaterialTheme(colorScheme = darkColorScheme()) {
+        val phase by Link.phase.collectAsState()
+        val message by Link.message.collectAsState()
+        val session by Link.session.collectAsState()
+        val pcs by Discovery.pcs.collectAsState()
+
+        HomeScreen(
+            phase = phase,
+            message = message,
+            session = session,
+            pcs = pcs,
+            busy = busy,
+            onConnect = { pc -> connect(pc, null) },
+            onDisconnect = { Link.disconnect() },
+            onStartMirror = { startCapture() },
+            onRefresh = { Discovery.refresh() })
+
+        val target = pinTarget
+        if (target != null) {
+          PinDialog(
+              pcName = if (target.usb) "this computer" else target.name,
+              onCancel = { pinTarget = null },
+              onSubmit = { pin ->
+                pinTarget = null
+                connect(target, pin)
+              })
+        }
+      }
+    }
+  }
+
+  override fun onDestroy() {
+    Discovery.stop()
+    super.onDestroy()
+  }
+
+  private fun connect(pc: Discovery.Pc, pin: String?) {
+    lifecycleScope.launch {
+      busy = true
+      when (val outcome = Link.connect(pc.host, pc.port, pin, Settings.deviceName)) {
+        is Link.Outcome.Ok -> Unit
+        is Link.Outcome.NeedPin -> pinTarget = pc
+        is Link.Outcome.Failed -> Link.message.value = outcome.reason
+      }
+      busy = false
+    }
+  }
+
+  private fun startCapture() {
+    captureLauncher.launch(projectionManager.createScreenCaptureIntent())
+  }
+}

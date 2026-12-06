@@ -1,0 +1,33 @@
+#pragma once
+
+#include <cstdint>
+#include <mutex>
+#include <vector>
+
+namespace fp {
+
+struct Frame {
+  std::vector<uint8_t> bgra;  // top-down, 4 bytes per pixel, BGRA order
+  int width = 0;
+  int height = 0;
+};
+
+// The one place the latest picture lives. The video thread writes it, the
+// window reads it, and neither waits for the other for longer than a memcpy.
+class FrameSurface {
+ public:
+  void Set(const uint8_t* bgra, int w, int h);
+  void Clear();
+  bool Copy(Frame& out) const;
+  bool Empty() const;
+
+ private:
+  mutable std::mutex mu_;
+  Frame frame_;
+};
+
+// NV12 (limited range, 8 bit) to BGRA, per pixel, no libraries.
+void Nv12ToBgra(const uint8_t* y_plane, int y_stride, const uint8_t* uv_plane,
+                int uv_stride, int width, int height, std::vector<uint8_t>& out);
+
+}  // namespace fp

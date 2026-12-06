@@ -1,0 +1,34 @@
+# Build output
+build/
+dist/
+win/build/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.kotlin/
+*.obj
+*.pdb
+*.ilk
+*.lib
+*.exp
+*.user
+
+# Binaries are built, never committed
+*.exe
+*.apk
+*.aab
+*.zip
+
+# Secrets
+.env
+*.jks
+*.keystore
+
+# Editors
+.vs/
+.idea/
+*.swp
+
+# Build stamp used by tools/bump-version.ps1
+.version-stamp

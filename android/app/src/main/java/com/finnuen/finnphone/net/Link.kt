@@ -1,0 +1,223 @@
+package com.finnuen.finnphone.net
+
+import com.finnuen.finnphone.data.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.BufferedReader
+import java.io.BufferedWriter
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.InetSocketAddress
+import java.net.Socket
+
+// The control connection. It stays up for as long as the session lasts, carries
+// the keepalive, and tells the capture side when the computer wants a keyframe.
+object Link {
+  enum class Phase { Idle, Connecting, Connected, Error }
+
+  data class Session(
+      val sid: String,
+      val host: String,
+      val port: Int,
+      val pcName: String,
+      val videoPort: Int,
+  )
+
+  sealed class Outcome {
+    data object Ok : Outcome()
+    data object NeedPin : Outcome()
+    data class Failed(val reason: String) : Outcome()
+  }
+
+  val phase = MutableStateFlow(Phase.Idle)
+  val message = MutableStateFlow("")
+  val session = MutableStateFlow<Session?>(null)
+  val keyframeRequests = MutableStateFlow(0)
+
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private var socket: Socket? = null
+  private var reader: BufferedReader? = null
+  private var writer: BufferedWriter? = null
+  private var readJob: Job? = null
+  private var pingJob: Job? = null
+
+  suspend fun connect(
+      host: String,
+      port: Int,
+      pin: String?,
+      deviceName: String,
+  ): Outcome = withContext(Dispatchers.IO) {
+    teardown()
+    message.value = ""
+    phase.value = Phase.Connecting
+
+    if (pin.isNullOrBlank() && Settings.token.isEmpty()) {
+      phase.value = Phase.Idle
+      return@withContext Outcome.NeedPin
+    }
+
+    val s = Socket()
+    try {
+      s.tcpNoDelay = true
+      s.connect(InetSocketAddress(host, port), 4000)
+      s.soTimeout = 6000
+
+      val out = BufferedWriter(OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8))
+      val input = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
+
+      val nonce = randomHex(16)
+      val auth = if (!pin.isNullOrBlank()) {
+        "pin:$pin"
+      } else {
+        "hmac:" + hmacSha256Hex(Settings.token, nonce)
+      }
+      out.write("HELLO ${Proto.VERSION} ${b64Encode(deviceName)} $nonce $auth\n")
+      out.flush()
+
+      val reply = input.readLine()
+      if (reply == null) {
+        s.close()
+        phase.value = Phase.Idle
+        return@withContext Outcome.Failed("The computer did not answer.")
+      }
+
+      if (!reply.startsWith("WELCOME")) {
+        s.close()
+        phase.value = Phase.Idle
+        val reason = reply.removePrefix("DENY").trim()
+        return@withContext when (reason) {
+          "pin" -> Outcome.NeedPin
+          "auth" -> {
+            Settings.token = ""
+            Outcome.NeedPin
+          }
+          "busy" -> Outcome.Failed("That computer is already connected to another phone.")
+          "locked" -> Outcome.Failed("Too many wrong PINs. Wait five minutes.")
+          "proto" -> Outcome.Failed("This phone and that computer speak different versions.")
+          else -> Outcome.Failed("The computer refused the connection.")
+        }
+      }
+
+      val fields = reply.split(' ')
+      val sid = fields.getOrNull(2).orEmpty()
+      if (sid.length != 32) {
+        s.close()
+        phase.value = Phase.Idle
+        return@withContext Outcome.Failed("The computer sent a malformed answer.")
+      }
+
+      val tokenAt = fields.indexOf("TOKEN")
+      if (tokenAt > 0 && tokenAt + 1 < fields.size) {
+        Settings.token = fields[tokenAt + 1]
+      }
+
+      // The computer may run its video port somewhere else than 5322; it says
+      // where, and the phone does not guess.
+      val vportAt = fields.indexOf("VPORT")
+      val videoPort = if (vportAt > 0 && vportAt + 1 < fields.size) {
+        fields[vportAt + 1].toIntOrNull() ?: Proto.VIDEO_PORT
+      } else {
+        Proto.VIDEO_PORT
+      }
+
+      s.soTimeout = 0
+      socket = s
+      reader = input
+      writer = out
+      session.value = Session(
+          sid = sid,
+          host = host,
+          port = port,
+          pcName = b64Decode(fields.getOrNull(3).orEmpty()).ifEmpty { "PC" },
+          videoPort = videoPort,
+      )
+      Settings.lastHost = host
+      Settings.lastPort = port
+      phase.value = Phase.Connected
+      startJobs()
+      Outcome.Ok
+    } catch (e: Exception) {
+      try {
+        s.close()
+      } catch (_: Exception) {
+      }
+      teardown()
+      phase.value = Phase.Idle
+      Outcome.Failed("Could not reach that computer on ${host}:${port}.")
+    }
+  }
+
+  private fun startJobs() {
+    val input = reader ?: return
+    readJob = scope.launch {
+      var connected = true
+      try {
+        while (isActive) {
+          val line = input.readLine() ?: break
+          when {
+            line.startsWith("KEYFRAME") -> keyframeRequests.value += 1
+            line.startsWith("PING") -> send("PONG")
+            line.startsWith("STOP") -> {
+              message.value = "The computer ended the session."
+              connected = false
+              break
+            }
+          }
+        }
+      } catch (_: Exception) {
+      } finally {
+        val wasConnected = phase.value == Phase.Connected
+        teardown()
+        if (wasConnected || connected) {
+          if (phase.value != Phase.Error) {
+            if (message.value.isEmpty()) message.value = "The connection to the computer ended."
+            phase.value = Phase.Error
+          }
+        }
+      }
+    }
+    pingJob = scope.launch {
+      while (isActive) {
+        delay(5000)
+        send("PING")
+      }
+    }
+  }
+
+  @Synchronized
+  fun send(line: String) {
+    try {
+      writer?.write(line + "\n")
+      writer?.flush()
+    } catch (_: Exception) {
+    }
+  }
+
+  fun disconnect() {
+    message.value = ""
+    teardown()
+    phase.value = Phase.Idle
+  }
+
+  private fun teardown() {
+    pingJob?.cancel()
+    pingJob = null
+    readJob?.cancel()
+    readJob = null
+    try {
+      socket?.close()
+    } catch (_: Exception) {
+    }
+    socket = null
+    reader = null
+    writer = null
+    session.value = null
+  }
+}
