@@ -1,5 +1,6 @@
 package com.finnuen.finnphone.net
 
+import com.finnuen.finnphone.capture.CameraControl
 import com.finnuen.finnphone.data.Settings
 import com.finnuen.finnphone.service.ControlService
 import kotlinx.coroutines.CoroutineScope
@@ -215,6 +216,18 @@ object Link {
             line.startsWith("COPY") -> {
               val text = ControlService.copyFocusedText()
               if (!text.isNullOrEmpty()) send("CLIP " + b64Encode(text))
+            }
+            line.startsWith("CAM ") -> {
+              val p = line.removePrefix("CAM ").trim().split(' ')
+              when (p[0]) {
+                "ROTATE" -> CameraControl.rotate()
+                "CROP" -> CameraControl.cycleCrop()
+                "LENS" -> CameraControl.flipLens()
+                "ZOOMIN" -> CameraControl.zoomIn()
+                "ZOOMOUT" -> CameraControl.zoomOut()
+                "ZOOMRESET" -> CameraControl.zoomReset()
+                "ZOOM" -> p.getOrNull(1)?.toFloatOrNull()?.let { CameraControl.setZoom(it) }
+              }
             }
           }
         }

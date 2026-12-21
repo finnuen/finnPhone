@@ -3,6 +3,7 @@ package com.finnuen.finnphone.capture
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
@@ -23,13 +24,15 @@ import kotlin.math.min
 // The phone's camera into the H.264 encoder. Camera2 writes into a
 // SurfaceTexture; GlRotator draws it onto the encoder's input surface with the
 // SurfaceTexture's own transform, which is what turns the buffer upright for
-// the current orientation. The encoder is sized to the rotated camera size, so
-// the picture keeps its aspect ratio.
+// the current orientation. The encoder is sized to the cropped and turned
+// picture, so the aspect ratio stays exact whatever the framing controls say.
 class CameraCapture(
     private val context: Context,
     private val lensFacing: Int,
     private val overCable: Boolean,
     private val maxEdgeHint: Int,
+    private val rotationQuarter: Int,
+    private val cropMode: Int,
     private val sink: H264Encoder.Sink,
 ) {
   private val encoder = H264Encoder(sink)
@@ -41,6 +44,11 @@ class CameraCapture(
   private var handler: Handler? = null
   private var characteristics: CameraCharacteristics? = null
   private var cameraSurface: Surface? = null
+  private var maxZoom = 1f
+
+  // Read by the camera thread when it builds a request; the zoom slider
+  // writes it from the main thread.
+  @Volatile private var zoom = 1f
 
   val captureWidth: Int get() = encoder.width
   val captureHeight: Int get() = encoder.height
@@ -57,7 +65,9 @@ class CameraCapture(
       return false
     }
     val id = manager.cameraIdList.firstOrNull {
-      manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == lensFacing
+      runCatching {
+        manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING)
+      }.getOrNull() == lensFacing
     } ?: manager.cameraIdList.first()
 
     val chars = try {
@@ -75,17 +85,29 @@ class CameraCapture(
     }
 
     val chosen = chooseSize(sizes, targetAspect(chars))
-    val rotation = rotationDegrees(chars)
-    val swap = rotation == 90 || rotation == 270
-    val encW = (if (swap) chosen.height else chosen.width) and 0xFFFFFFFE.toInt()
-    val encH = (if (swap) chosen.width else chosen.height) and 0xFFFFFFFE.toInt()
+    // SurfaceTexture already turns the buffer upright, so the upright picture
+    // is the camera size with its sides swapped when that turn is a quarter.
+    val uprightSwap = rotationDegrees(chars) == 90 || rotationDegrees(chars) == 270
+    val uprightW = if (uprightSwap) chosen.height else chosen.width
+    val uprightH = if (uprightSwap) chosen.width else chosen.height
+    val (cropW, cropH) = cropPixels(uprightW, uprightH, cropMode)
+    val quarterSwap = rotationQuarter % 2 == 1
+    val encW = (if (quarterSwap) cropH else cropW) and 0xFFFFFFFE.toInt()
+    val encH = (if (quarterSwap) cropW else cropH) and 0xFFFFFFFE.toInt()
+
+    maxZoom = chars.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1f
+    CameraControl.maxZoom.value = maxZoom
+    zoom = CameraControl.state.value.zoom.coerceAtMost(maxZoom)
 
     if (!encoder.configure(encW, encH, overCable)) return false
     val surface = encoder.inputSurface ?: return false
 
-    val rotator = GlRotator(surface, encW, encH, chosen.width, chosen.height)
+    val rotator = GlRotator(
+        surface, encW, encH, chosen.width, chosen.height,
+        cropW.toFloat() / uprightW, cropH.toFloat() / uprightH, rotationQuarter)
     if (!rotator.start()) {
       sink.onError("The camera's OpenGL step did not start.")
+      rotator.stop()
       encoder.stop()
       return false
     }
@@ -104,8 +126,17 @@ class CameraCapture(
     }
     Log.i(
         "finnPhone",
-        "camera $id ${chosen.width}x${chosen.height} rotated $rotation -> ${encW}x${encH}")
+        "camera $id ${chosen.width}x${chosen.height} upright ${uprightW}x$uprightH " +
+            "crop $cropW x $cropH turn $rotationQuarter -> ${encW}x${encH}")
     return true
+  }
+
+  // Digital zoom is a crop of the sensor, so it is live: the session gets a
+  // new repeating request and no encoder is rebuilt.
+  fun setZoom(ratio: Float) {
+    zoom = ratio.coerceIn(1f, maxZoom)
+    val h = handler ?: return
+    h.post { applyRequest() }
   }
 
   fun requestKeyframe() = encoder.requestKeyframe()
@@ -133,6 +164,49 @@ class CameraCapture(
     }
     thread = null
     handler = null
+  }
+
+  private fun applyRequest() {
+    val configured = session ?: return
+    val request = buildRequest() ?: return
+    Log.i("finnPhone", "camera zoom ${zoom}x")
+    try {
+      configured.setRepeatingRequest(request, null, handler)
+    } catch (e: Exception) {
+      Log.w("finnPhone", "camera zoom: ${e.message}")
+    }
+  }
+
+  private fun buildRequest(): CaptureRequest? {
+    val device = camera ?: return null
+    val surface = cameraSurface ?: return null
+    val chars = characteristics
+    val request = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD)
+    request.addTarget(surface)
+    request.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+    request.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+    val focusModes = chars?.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+    if (focusModes?.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) == true) {
+      request.set(
+          CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+    }
+    // 30 fps is the most the encoder asks for; a higher sensor rate would only
+    // fill the SurfaceTexture queue and get dropped there.
+    val ranges = chars?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+    val range = ranges?.filter { it.upper <= 30 }?.maxByOrNull { it.upper }
+        ?: ranges?.minByOrNull { it.upper }
+    if (range != null) request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, range)
+
+    val active = chars?.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+    if (active != null && zoom > 1.001f) {
+      val ratio = zoom.coerceAtMost(maxZoom)
+      val w = ((active.width() / ratio).toInt()) and 0xFFFFFFFE.toInt()
+      val h = ((active.height() / ratio).toInt()) and 0xFFFFFFFE.toInt()
+      val left = (active.width() - w) / 2
+      val top = (active.height() - h) / 2
+      request.set(CaptureRequest.SCALER_CROP_REGION, Rect(left, top, left + w, top + h))
+    }
+    return request.build()
   }
 
   // The sensor's own shape. A size with this aspect is the full sensor: the
@@ -165,6 +239,26 @@ class CameraCapture(
     }
     val list = if (matching.isNotEmpty()) matching else within
     return list.maxByOrNull { max(it.width, it.height) } ?: sizes[0]
+  }
+
+  // The centred crop of the upright picture, in pixels, for one of the four
+  // presets. Even sides only: the encoder wants them.
+  private fun cropPixels(w: Int, h: Int, mode: Int): Pair<Int, Int> {
+    val target = when (mode) {
+      1 -> 16f / 9f
+      2 -> 1f
+      3 -> 4f / 3f
+      else -> return w to h
+    }
+    var cw = w
+    var ch = (w / target).toInt()
+    if (ch > h) {
+      ch = h
+      cw = (h * target).toInt()
+    }
+    cw = (cw and 0xFFFFFFFE.toInt()).coerceAtLeast(2)
+    ch = (ch and 0xFFFFFFFE.toInt()).coerceAtLeast(2)
+    return cw to ch
   }
 
   // How far the camera buffer turns to stand upright in the phone's current
@@ -228,27 +322,13 @@ class CameraCapture(
         return
       }
       session = configured
-      val surface = cameraSurface ?: return
-      val device = camera ?: return
-      val chars = characteristics
       try {
-        val request = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD)
-        request.addTarget(surface)
-        request.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-        request.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-        val focusModes = chars?.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
-        if (focusModes?.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) == true) {
-          request.set(
-              CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+        val request = buildRequest()
+        if (request == null) {
+          sink.onError("The camera could not be asked for a picture.")
+          return
         }
-        // 30 fps is the most the encoder asks for; a higher sensor rate would
-        // only fill the SurfaceTexture queue and get dropped there.
-        val ranges = chars?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
-        val range = ranges?.filter { it.upper <= 30 }?.maxByOrNull { it.upper }
-            ?: ranges?.minByOrNull { it.upper }
-        if (range != null) request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, range)
-
-        configured.setRepeatingRequest(request.build(), null, handler)
+        configured.setRepeatingRequest(request, null, handler)
         encoder.start()
       } catch (e: Exception) {
         sink.onError("The camera could not start streaming: ${e.message}")

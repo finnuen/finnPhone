@@ -70,6 +70,20 @@ object Settings {
       p()?.edit()?.putInt("camera_facing", value)?.apply()
     }
 
+  // Quarter turns the user added to the camera picture, and the crop chosen
+  // from the four presets. Kept so a mount that stays sideways stays fixed.
+  var cameraRotation: Int
+    get() = p()?.getInt("camera_rotation", 0) ?: 0
+    set(value) {
+      p()?.edit()?.putInt("camera_rotation", value % 4)?.apply()
+    }
+
+  var cameraCrop: Int
+    get() = p()?.getInt("camera_crop", 0) ?: 0
+    set(value) {
+      p()?.edit()?.putInt("camera_crop", value)?.apply()
+    }
+
   val deviceName: String
     get() = Build.MODEL ?: "phone"
 }

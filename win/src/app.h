@@ -32,6 +32,12 @@ struct AppState {
   // the GPU path scales to it, so the blit is one to one.
   std::atomic<int> present_w{0};
   std::atomic<int> present_h{0};
+
+  // The size the stream really is. The window follows this, not the surface:
+  // on the GPU path the surface is already scaled to the window, so it cannot
+  // tell that the phone changed its picture.
+  std::atomic<int> stream_w{0};
+  std::atomic<int> stream_h{0};
 };
 
 extern AppState g_app;
@@ -40,3 +46,4 @@ extern AppState g_app;
 #define WM_APP_FRAME (WM_APP + 2)
 #define WM_APP_TRAY (WM_APP + 3)
 #define WM_APP_UPDATE (WM_APP + 4)
+#define WM_APP_PICTURE (WM_APP + 5)

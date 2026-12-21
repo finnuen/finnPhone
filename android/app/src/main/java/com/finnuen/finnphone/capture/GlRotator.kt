@@ -34,6 +34,9 @@ class GlRotator(
     private val outHeight: Int,
     private val bufferWidth: Int,
     private val bufferHeight: Int,
+    private val cropScaleX: Float,
+    private val cropScaleY: Float,
+    quarterTurns: Int,
 ) {
   private val lock = Object()
   private var ready = false
@@ -52,6 +55,11 @@ class GlRotator(
   private var loggedMatrix = false
 
   private val frameMatrix = FloatArray(16)
+
+  // What the user asked for on top of SurfaceTexture's transform: a centered
+  // crop and quarter turns. Constant for the life of this object.
+  private val fixed = multiplyMat4(
+      centerCropMatrix(cropScaleX, cropScaleY), quarterTurnMatrix(quarterTurns))
 
   // The Surface the camera writes into. Valid after start() succeeds.
   val inputSurface: Surface? get() = cameraSurface
@@ -219,14 +227,15 @@ class GlRotator(
     try {
       st.updateTexImage()
       st.getTransformMatrix(frameMatrix)
+      val matrix = multiplyMat4(frameMatrix, fixed)
       if (!loggedMatrix) {
         loggedMatrix = true
         // Once per session: the transform the framework gives, next to the
         // sizes. A scale here that is not 1 would show as a stretched picture.
-        val shown = frameMatrix.joinToString(",") { String.format(Locale.US, "%.3f", it) }
+        val shown = matrix.joinToString(",") { String.format(Locale.US, "%.3f", it) }
         Log.i(
             "finnPhone",
-            "camera ST [$shown] buffer ${bufferWidth}x$bufferHeight out ${outWidth}x$outHeight")
+            "camera matrix [$shown] buffer ${bufferWidth}x$bufferHeight out ${outWidth}x$outHeight")
       }
 
       GLES20.glViewport(0, 0, outWidth, outHeight)
@@ -236,7 +245,7 @@ class GlRotator(
       GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
       GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
       GLES20.glUniform1i(samplerHandle, 0)
-      GLES20.glUniformMatrix4fv(matrixHandle, 1, false, frameMatrix, 0)
+      GLES20.glUniformMatrix4fv(matrixHandle, 1, false, matrix, 0)
 
       quadBuffer.position(0)
       GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, quadBuffer)

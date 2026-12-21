@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.hardware.camera2.CameraCharacteristics
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -20,6 +19,7 @@ import androidx.core.content.ContextCompat
 import com.finnuen.finnphone.MainActivity
 import com.finnuen.finnphone.R
 import com.finnuen.finnphone.capture.CameraCapture
+import com.finnuen.finnphone.capture.CameraControl
 import com.finnuen.finnphone.capture.H264Encoder
 import com.finnuen.finnphone.data.Settings
 import com.finnuen.finnphone.net.Link
@@ -36,6 +36,10 @@ import kotlinx.coroutines.launch
 // computer, but the picture comes from a lens instead of the screen. Android
 // only lets a camera foreground service hold the camera, so this service
 // exists for the same reason MirrorService does.
+//
+// The framing controls (lens, rotation, crop, zoom) live in CameraControl and
+// are watched here: a zoom change goes to the running session, anything that
+// changes the picture's dimensions restarts the capture.
 class CameraService : Service() {
   companion object {
     private const val TAG = "finnPhone"
@@ -44,13 +48,11 @@ class CameraService : Service() {
 
     const val ACTION_START = "com.finnuen.finnphone.action.CAMERA_START"
     const val ACTION_STOP = "com.finnuen.finnphone.action.CAMERA_STOP"
-    const val ACTION_FLIP = "com.finnuen.finnphone.action.CAMERA_FLIP"
 
     private const val EXTRA_HOST = "host"
     private const val EXTRA_VIDEO_PORT = "video_port"
     private const val EXTRA_SID = "sid"
     private const val EXTRA_PC = "pc"
-    private const val EXTRA_FACING = "facing"
 
     fun start(context: Context, session: Link.Session) {
       val intent = Intent(context, CameraService::class.java).apply {
@@ -59,17 +61,12 @@ class CameraService : Service() {
         putExtra(EXTRA_VIDEO_PORT, session.videoPort)
         putExtra(EXTRA_SID, session.sid)
         putExtra(EXTRA_PC, session.pcName)
-        putExtra(EXTRA_FACING, Settings.cameraFacing)
       }
       ContextCompat.startForegroundService(context, intent)
     }
 
     fun stop(context: Context) {
       context.startService(Intent(context, CameraService::class.java).setAction(ACTION_STOP))
-    }
-
-    fun flip(context: Context) {
-      context.startService(Intent(context, CameraService::class.java).setAction(ACTION_FLIP))
     }
   }
 
@@ -78,10 +75,11 @@ class CameraService : Service() {
   private var capture: CameraCapture? = null
   private var linkJob: Job? = null
   private var keyframeJob: Job? = null
+  private var controlJob: Job? = null
+  private var applied: CameraControl.State? = null
   private var host = ""
   private var pcName = ""
   private var maxEdge = 1280
-  private var facing = CameraCharacteristics.LENS_FACING_BACK
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -90,31 +88,15 @@ class CameraService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
-    when (intent.action) {
-      ACTION_STOP -> {
-        stopSelf()
-        return START_NOT_STICKY
-      }
-      ACTION_FLIP -> {
-        facing = if (facing == CameraCharacteristics.LENS_FACING_FRONT) {
-          CameraCharacteristics.LENS_FACING_BACK
-        } else {
-          CameraCharacteristics.LENS_FACING_FRONT
-        }
-        Settings.cameraFacing = facing
-        startForegroundCompat()
-        capture?.stop()
-        capture = null
-        startCapture()
-        return START_NOT_STICKY
-      }
+    if (intent.action == ACTION_STOP) {
+      stopSelf()
+      return START_NOT_STICKY
     }
 
     host = intent.getStringExtra(EXTRA_HOST).orEmpty()
     val videoPort = intent.getIntExtra(EXTRA_VIDEO_PORT, Proto.VIDEO_PORT)
     val sid = intent.getStringExtra(EXTRA_SID).orEmpty()
     pcName = intent.getStringExtra(EXTRA_PC).orEmpty()
-    facing = intent.getIntExtra(EXTRA_FACING, Settings.cameraFacing)
 
     startForegroundCompat()
     if (sid.isEmpty()) {
@@ -146,20 +128,50 @@ class CameraService : Service() {
           if (edge != null && edge in 480..2160) maxEdge = edge
         }
       }
-      Handler(Looper.getMainLooper()).post { startCapture() }
+      Handler(Looper.getMainLooper()).post {
+        watchControls()
+        startCapture()
+      }
     }
 
     return START_NOT_STICKY
   }
 
+  // Lens, rotation, crop and zoom, from the phone's buttons or the computer's
+  // commands - both write to the same place.
+  private fun watchControls() {
+    if (controlJob != null) return
+    controlJob = scope.launch {
+      CameraControl.state.collect { state ->
+        val previous = applied
+        applied = state
+        val cap = capture ?: return@collect
+        if (previous == null) return@collect
+        if (state.lens != previous.lens || state.rotation != previous.rotation ||
+            state.crop != previous.crop) {
+          Log.i(TAG, "camera reframed: lens ${state.lens} turn ${state.rotation} crop ${state.crop}")
+          cap.stop()
+          capture = null
+          startCapture()
+        } else if (state.zoom != previous.zoom) {
+          cap.setZoom(state.zoom)
+        }
+      }
+    }
+  }
+
   private fun startCapture() {
     val streamer = video ?: return
     if (capture != null) return
+    val state = CameraControl.state.value
+    applied = state
     val cap = CameraCapture(
         this,
-        facing,
+        state.lens,
         host == "127.0.0.1",
         maxEdge,
+        state.rotation,
+        state.crop,
         object : H264Encoder.Sink {
           override fun onFrame(flags: Int, width: Int, height: Int, data: ByteArray, length: Int) {
             streamer.send(flags, width, height, data, length)
@@ -178,7 +190,7 @@ class CameraService : Service() {
     }
     capture = cap
     Settings.cameraRunning = true
-    Log.i(TAG, "camera ${cap.captureWidth}x${cap.captureHeight} facing $facing")
+    Log.i(TAG, "camera ${cap.captureWidth}x${cap.captureHeight} lens ${state.lens}")
 
     keyframeJob?.cancel()
     keyframeJob = scope.launch {
@@ -195,7 +207,11 @@ class CameraService : Service() {
 
   override fun onDestroy() {
     keyframeJob?.cancel()
+    keyframeJob = null
     linkJob?.cancel()
+    linkJob = null
+    controlJob?.cancel()
+    controlJob = null
     scope.cancel()
     capture?.stop()
     capture = null

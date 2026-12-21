@@ -85,6 +85,12 @@ SWIPE <x1> <y1> <x2> <y2> <ms>
 SCROLL <x> <y> <direction>       direction > 0 scrolls down
 KEY <back|home|recents|notifications>
 TEXT <text-b64>                  appended to the focused field
+
+CAM ROTATE                      turn the camera picture a quarter clockwise
+CAM CROP                        next crop preset: full, 16:9, 1:1, 4:3
+CAM LENS                        front lens <-> back lens
+CAM ZOOM <ratio>                digital zoom, 1.0 is none
+CAM ZOOMIN / CAM ZOOMOUT / CAM ZOOMRESET
 ```
 
 `TAP`, `SWIPE` and `SCROLL` become real gestures through the phone's

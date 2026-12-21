@@ -155,6 +155,12 @@ enum MenuId {
   kIdTrayQuit,
   kIdCheckUpdate,
   kIdGpuDecode,
+  kIdCamRotate,
+  kIdCamCrop,
+  kIdCamLens,
+  kIdCamZoomIn,
+  kIdCamZoomOut,
+  kIdCamZoomReset,
 };
 
 WINDOWPLACEMENT g_saved_placement = {sizeof(WINDOWPLACEMENT)};
@@ -231,8 +237,13 @@ void CopyFromPhone() { fp::SendToPhone("COPY"); }
 // The picture has one shape. Keeping the window in that shape means no black
 // bars, and dragging any edge keeps it useful.
 void MatchPictureAspect(HWND hwnd) {
-  int fw = 0, fh = 0;
-  if (!g_app.surface.Size(&fw, &fh) || fw <= 0 || fh <= 0) return;
+  // The stream size, when one has been seen: on the GPU path the surface is
+  // already scaled to the window, so it always agrees with the window.
+  int fw = g_app.stream_w.load();
+  int fh = g_app.stream_h.load();
+  if (fw <= 0 || fh <= 0) {
+    if (!g_app.surface.Size(&fw, &fh) || fw <= 0 || fh <= 0) return;
+  }
 
   RECT client, window;
   GetClientRect(hwnd, &client);
@@ -410,6 +421,18 @@ HMENU BuildMenu() {
   AppendMenuW(phone, MF_STRING, kIdPasteToPhone, L"&Paste to phone\tCtrl+V");
   AppendMenuW(menu, MF_POPUP, (UINT_PTR)phone, L"&Phone");
 
+  // Framing the camera from here, where the picture is: each item is one
+  // command line to the phone, which owns the camera.
+  HMENU cam = CreatePopupMenu();
+  AppendMenuW(cam, MF_STRING, kIdCamRotate, L"&Rotate the picture\tCtrl+R");
+  AppendMenuW(cam, MF_STRING, kIdCamCrop, L"&Crop (full, 16:9, 1:1, 4:3)\tCtrl+K");
+  AppendMenuW(cam, MF_STRING, kIdCamLens, L"Switch &lens\tCtrl+L");
+  AppendMenuW(cam, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(cam, MF_STRING, kIdCamZoomIn, L"Zoom &in\tCtrl++");
+  AppendMenuW(cam, MF_STRING, kIdCamZoomOut, L"Zoom &out\tCtrl+-");
+  AppendMenuW(cam, MF_STRING, kIdCamZoomReset, L"Zoom &reset\tCtrl+0");
+  AppendMenuW(menu, MF_POPUP, (UINT_PTR)cam, L"Ca&mera");
+
   HMENU conn = CreatePopupMenu();
   AppendMenuW(conn, MF_STRING, kIdSendKeyframe, L"Request &keyframe");
   AppendMenuW(conn, MF_SEPARATOR, 0, nullptr);
@@ -502,6 +525,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         }
       }
       InvalidateRect(hwnd, nullptr, FALSE);
+      return 0;
+
+    case WM_APP_PICTURE:
+      MatchPictureAspect(hwnd);
+      InvalidateRect(hwnd, nullptr, TRUE);
       return 0;
 
     case WM_TIMER:
@@ -597,6 +625,30 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         }
         if (wParam == 'C') {
           CopyFromPhone();
+          return 0;
+        }
+        if (wParam == 'R') {
+          fp::SendToPhone("CAM ROTATE");
+          return 0;
+        }
+        if (wParam == 'K') {
+          fp::SendToPhone("CAM CROP");
+          return 0;
+        }
+        if (wParam == 'L') {
+          fp::SendToPhone("CAM LENS");
+          return 0;
+        }
+        if (wParam == VK_ADD || wParam == VK_OEM_PLUS) {
+          fp::SendToPhone("CAM ZOOMIN");
+          return 0;
+        }
+        if (wParam == VK_SUBTRACT || wParam == VK_OEM_MINUS) {
+          fp::SendToPhone("CAM ZOOMOUT");
+          return 0;
+        }
+        if (wParam == '0') {
+          fp::SendToPhone("CAM ZOOMRESET");
           return 0;
         }
       }
@@ -724,6 +776,24 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
           return 0;
         case kIdBack:
           fp::SendToPhone("KEY back");
+          return 0;
+        case kIdCamRotate:
+          fp::SendToPhone("CAM ROTATE");
+          return 0;
+        case kIdCamCrop:
+          fp::SendToPhone("CAM CROP");
+          return 0;
+        case kIdCamLens:
+          fp::SendToPhone("CAM LENS");
+          return 0;
+        case kIdCamZoomIn:
+          fp::SendToPhone("CAM ZOOMIN");
+          return 0;
+        case kIdCamZoomOut:
+          fp::SendToPhone("CAM ZOOMOUT");
+          return 0;
+        case kIdCamZoomReset:
+          fp::SendToPhone("CAM ZOOMRESET");
           return 0;
         case kIdHome:
           fp::SendToPhone("KEY home");

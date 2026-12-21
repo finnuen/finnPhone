@@ -69,7 +69,10 @@ Then, on the phone:
 - **Use the camera** sends the phone's camera picture to the computer instead,
   which is what a webcam is for. Android asks once for the camera permission;
   *Switch camera* flips between the lenses. One picture at a time: starting the
-  camera stops mirroring, and the other way round.
+  camera stops mirroring, and the other way round. While it runs, *Rotate*,
+  *Crop* (full, 16:9, 1:1, 4:3) and the zoom slider reshape the picture, and the
+  *Camera* menu on the computer does the same (`Ctrl+R`, `Ctrl+K`, `Ctrl+L`,
+  `Ctrl++`, `Ctrl+-`, `Ctrl+0`).
 
 `F11` makes the picture full screen. The window keeps the phone's shape: drag
 any edge and the other side follows, so there are never black bars. `Ctrl+V`

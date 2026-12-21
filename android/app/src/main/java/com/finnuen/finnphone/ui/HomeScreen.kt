@@ -19,6 +19,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +46,9 @@ fun HomeScreen(
     tetherRunning: Boolean,
     mirrorRunning: Boolean,
     cameraRunning: Boolean,
+    cameraZoom: Float,
+    cameraMaxZoom: Float,
+    cameraCropName: String,
     controlEnabled: Boolean,
     updateAvailable: String?,
     onConnect: (Discovery.Pc) -> Unit,
@@ -52,6 +56,9 @@ fun HomeScreen(
     onStartMirror: () -> Unit,
     onStartCamera: () -> Unit,
     onFlipCamera: () -> Unit,
+    onRotateCamera: () -> Unit,
+    onCropCamera: () -> Unit,
+    onZoomCamera: (Float) -> Unit,
     onToggleTether: () -> Unit,
     onEnableControl: () -> Unit,
     onOpenUpdate: () -> Unit,
@@ -115,13 +122,27 @@ fun HomeScreen(
         }
         if (cameraRunning) {
           Spacer(Modifier.height(8.dp))
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "The camera is on the computer.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.weight(1f))
+          Text(
+              "The camera is on the computer.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Row {
             TextButton(onClick = onFlipCamera) { Text("Switch camera") }
+            TextButton(onClick = onRotateCamera) { Text("Rotate") }
+            TextButton(onClick = onCropCamera) { Text("Crop: $cameraCropName") }
+          }
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Zoom", style = MaterialTheme.typography.bodySmall)
+            Slider(
+                value = cameraZoom,
+                onValueChange = onZoomCamera,
+                valueRange = 1f..cameraMaxZoom.coerceAtLeast(1.01f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 10.dp))
+            Text(
+                String.format(java.util.Locale.US, "%.1fx", cameraZoom),
+                style = MaterialTheme.typography.bodySmall)
           }
         }
         Spacer(Modifier.height(10.dp))

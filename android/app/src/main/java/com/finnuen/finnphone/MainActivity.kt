@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.finnuen.finnphone.capture.CameraControl
 import com.finnuen.finnphone.data.Settings
 import com.finnuen.finnphone.net.Discovery
 import com.finnuen.finnphone.net.Link
@@ -92,6 +93,8 @@ class MainActivity : ComponentActivity() {
         var tetherRunning by remember { mutableStateOf(Settings.tetherRunning) }
         var mirrorRunning by remember { mutableStateOf(Settings.mirrorRunning) }
         var cameraRunning by remember { mutableStateOf(Settings.cameraRunning) }
+        val cameraState by CameraControl.state.collectAsState()
+        val cameraMaxZoom by CameraControl.maxZoom.collectAsState()
         // Polled rather than observed: the switches live outside this screen
         // (a service, or Android's own accessibility page) and can change while
         // it is open.
@@ -117,13 +120,19 @@ class MainActivity : ComponentActivity() {
             tetherRunning = tetherRunning,
             mirrorRunning = mirrorRunning,
             cameraRunning = cameraRunning,
+            cameraZoom = cameraState.zoom,
+            cameraMaxZoom = cameraMaxZoom,
+            cameraCropName = CameraControl.cropNames[cameraState.crop],
             controlEnabled = controlEnabled,
             updateAvailable = updateAvailable,
             onConnect = { pc -> connect(pc, null) },
             onDisconnect = { disconnectEverything() },
             onStartMirror = { if (mirrorRunning) stopMirror() else startCapture() },
             onStartCamera = { if (cameraRunning) stopCamera() else startCameraFlow() },
-            onFlipCamera = { CameraService.flip(this@MainActivity) },
+            onFlipCamera = { CameraControl.flipLens() },
+            onRotateCamera = { CameraControl.rotate() },
+            onCropCamera = { CameraControl.cycleCrop() },
+            onZoomCamera = { CameraControl.setZoom(it) },
             onToggleTether = { if (tetherRunning) stopTether() else startTether() },
             onEnableControl = { openAccessibilitySettings() },
             onOpenUpdate = { Updates.open(this@MainActivity) },

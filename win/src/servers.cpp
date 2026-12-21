@@ -343,6 +343,7 @@ void HandleVideo(Conn conn) {
   std::vector<uint8_t> frame;
   std::vector<uint8_t> payload;
   int frames = 0;
+  int last_w = 0, last_h = 0;
   uint64_t started = NowMs();
 
   // Only the newest video connection may clear the picture when it ends: a
@@ -376,8 +377,21 @@ void HandleVideo(Conn conn) {
     payload.resize(payload_len);
     if (!conn.ReadExact(payload.data(), payload_len, 0)) break;
 
-    // The stream says how big the picture really is; the decoder pads it to a
-    // multiple of 16 and the padding is green.
+    // A new size is a new stream: the decoder is rebuilt from the keyframe
+    // that carries the new SPS and PPS, instead of being left to renegotiate
+    // its output type mid-stream (which it does not do reliably).
+    if ((w != last_w || h != last_h) && last_w != 0) {
+      LogLine("video: picture %dx%d -> %dx%d, rebuilding the decoder",
+              last_w, last_h, w, h);
+      decoder.Reset();
+      if (g_app.settings.gpu_decode && g_gpu.ready()) decoder.SetGpu(&g_gpu);
+      RequestKeyframe();
+      PostMessage(g_app.hwnd, WM_APP_PICTURE, 0, 0);
+    }
+    last_w = w;
+    last_h = h;
+    g_app.stream_w.store(w);
+    g_app.stream_h.store(h);
     decoder.SetCrop(w, h);
 
     int ow = 0, oh = 0;

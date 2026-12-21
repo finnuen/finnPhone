@@ -72,6 +72,8 @@ Needed, and the build says which one is missing rather than half-succeeding:
 | `android\...\net\` | discovery, control link, video writer, protocol primitives |
 | `android\...\capture\ScreenCapture.kt` | MediaProjection → MediaCodec |
 | `android\...\capture\CameraCapture.kt` | Camera2 → MediaCodec; the lens and the picture size |
+| `android\...\capture\CameraControl.kt` | lens, rotation, crop and zoom - the state both the phone buttons and the PC commands write |
+| `android\...\capture\FrameTransform.kt` | the GL matrices: SurfaceTexture's transform, crop and quarter turns composed |
 | `android\...\capture\GlRotator.kt` | camera texture → upright picture on the encoder surface (EGL/GL) |
 | `android\...\capture\H264Encoder.kt` | the one encoder both captures feed: profile fallback, bitrate, drain |
 | `android\...\service\MirrorService.kt` | foreground service that owns the screen capture |
@@ -245,6 +247,12 @@ that changes the picture also needs a `KEYFRAME`.
 
 **A new pane or button on the phone.** `ui\HomeScreen.kt` only; it is one
 composable with no navigation.
+
+**A camera control.** The field in `CameraControl.State` (and its action, which
+also saves it to `Settings`), the button in `HomeScreen.kt`, the `CAM ...` line in
+`docs\protocol.md` and its dispatch in `net\Link.kt`, and a menu item in
+`win\src\main.cpp`. Zoom applies live; anything that changes the picture's
+dimensions restarts the capture in `CameraService.kt`.
 
 ## Known gaps
 
