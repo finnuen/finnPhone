@@ -92,6 +92,22 @@ source), VLC or a browser can open; `http://127.0.0.1:5325/snapshot` answers one
 JPEG. It listens on localhost only, and the port is `stream_port` in
 `settings.ini`.
 
+## As a webcam
+
+Other programs - Zoom, Teams, a browser - only accept a camera *device*, and
+Windows 10 has no way for an ordinary app to be one. OBS fills that gap: it can
+read this stream and present a camera of its own.
+
+1. In OBS: *Sources → + → Media Source*, untick *Local File*, and put
+   `http://127.0.0.1:5325/` in *Input*.
+2. Untick *Buffering* - it is on by default and puts the picture seconds
+   behind - and set *Reconnect delay* to 1 second.
+3. Press *Start Virtual Camera* under *Controls*.
+
+"OBS Virtual Camera" then appears as a camera in every app, fed by the phone.
+If the Media Source will not open the stream, *VLC Video Source* plays the same
+URL.
+
 ## Limits
 
 - Same network only, or a cable. There is no relay and nothing goes through a
