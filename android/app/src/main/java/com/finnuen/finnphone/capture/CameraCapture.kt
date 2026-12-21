@@ -22,7 +22,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 // The phone's camera into the H.264 encoder. Camera2 writes into a
-// SurfaceTexture; GlRotator draws it onto the encoder's input surface with the
+// SurfaceTexture; CameraGl draws it onto the encoder's input surface with the
 // SurfaceTexture's own transform, which is what turns the buffer upright for
 // the current orientation. The encoder is sized to the cropped and turned
 // picture, so the aspect ratio stays exact whatever the framing controls say.
@@ -37,7 +37,7 @@ class CameraCapture(
 ) {
   private val encoder = H264Encoder(sink)
   private val running = AtomicBoolean(false)
-  private var gl: GlRotator? = null
+  private var gl: CameraGl? = null
   private var camera: CameraDevice? = null
   private var session: CameraCaptureSession? = null
   private var thread: HandlerThread? = null
@@ -102,7 +102,7 @@ class CameraCapture(
     if (!encoder.configure(encW, encH, overCable)) return false
     val surface = encoder.inputSurface ?: return false
 
-    val rotator = GlRotator(
+    val rotator = CameraGl(
         surface, encW, encH, chosen.width, chosen.height,
         cropW.toFloat() / uprightW, cropH.toFloat() / uprightH, rotationQuarter)
     if (!rotator.start()) {

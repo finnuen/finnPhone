@@ -74,7 +74,7 @@ Needed, and the build says which one is missing rather than half-succeeding:
 | `android\...\capture\CameraCapture.kt` | Camera2 → MediaCodec; the lens and the picture size |
 | `android\...\capture\CameraControl.kt` | lens, rotation, crop and zoom - the state both the phone buttons and the PC commands write |
 | `android\...\capture\FrameTransform.kt` | the GL matrices: SurfaceTexture's transform, crop and quarter turns composed |
-| `android\...\capture\GlRotator.kt` | camera texture → upright picture on the encoder surface (EGL/GL) |
+| `android\...\capture\CameraGl.kt` | camera texture → upright picture on the encoder surface (EGL/GL) |
 | `android\...\capture\H264Encoder.kt` | the one encoder both captures feed: profile fallback, bitrate, drain |
 | `android\...\service\MirrorService.kt` | foreground service that owns the screen capture |
 | `android\...\service\CameraService.kt` | foreground service that owns the camera stream |
@@ -187,7 +187,7 @@ read it. Never edit a version anywhere else.
 - **The camera picture's rotation comes from SurfaceTexture, not from us.**
   Camera2 cannot rotate a Surface output; the transform matrix SurfaceTexture
   hands out already turns the buffer upright for the display orientation (it is
-  the preview transform). `GlRotator` only draws with it - applying another
+  the preview transform). `CameraGl` only draws with it - applying another
   rotation on top sends the picture turned. The encoder's width and height are
   the swapped camera size, so the aspect ratio stays exact.
 - **`applicationId`** is `com.finnuen.finnphone`. Changing it means nobody can
@@ -200,7 +200,8 @@ read it. Never edit a version anywhere else.
 1. `fp::LogInit`, `CoInitializeEx`, `MFStartup`, `fp::NetInit`
 2. `fp::LoadSettings`
 3. window class, menu, window, fonts, `ShowWindow`, the one-second timer, tray icon
-4. `fp::StartAllServers` (control, video, discovery, proxy)
+4. `fp::StartAllServers` (control, video, discovery, proxy) and the local
+   stream server on `127.0.0.1`
 5. `fp::AdbStart` (the reverse tunnel needs the listeners to exist)
 6. the update check, if it has been a day
 7. the message loop

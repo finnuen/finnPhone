@@ -462,8 +462,8 @@ void ShowAbout(HWND hwnd) {
   std::wstring text = L"finnPhone ";
   text += FINNPHONE_VERSION_WIDE;
   text +=
-      L"\n\nMirrors this phone's screen and gives it this computer's internet, "
-      L"over a cable or the local network.\n\nLog: ";
+      L"\n\nMirrors this phone's screen or camera, and gives it this computer's "
+      L"internet, over a cable or the local network.\n\nLog: ";
   text += fp::Utf8ToWide(fp::AppDataPathUtf8("finnPhone.log"));
   MessageBoxW(hwnd, text.c_str(), L"About finnPhone", MB_OK | MB_ICONINFORMATION);
 }

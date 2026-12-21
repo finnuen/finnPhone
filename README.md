@@ -41,8 +41,8 @@ One command, from a clean clone:
 It builds both programs into `build\`, named with the version they contain:
 
 ```
-build\finnPhone_v1.0.exe
-build\finnPhone_v1.0.apk
+build\finnPhone_v<version>.exe
+build\finnPhone_v<version>.apk
 ```
 
 `.\build.ps1 -Win`, `-Android`, `-KeepVersion`, `-Version 1.2` and `-NoTests`

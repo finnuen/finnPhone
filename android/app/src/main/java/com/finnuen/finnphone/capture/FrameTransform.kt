@@ -1,7 +1,7 @@
 package com.finnuen.finnphone.capture
 
 // The matrices the camera shader samples with: SurfaceTexture's own transform,
-// a centred crop and the user's quarter turns. Kept apart from GlRotator so a
+// a centred crop and the user's quarter turns. Kept apart from CameraGl so a
 // plain JVM test can check the composition without a device or a GL context.
 
 // Maps a point of the shown picture back to where it sits before the turn:

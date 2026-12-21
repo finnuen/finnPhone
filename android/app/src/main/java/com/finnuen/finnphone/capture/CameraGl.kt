@@ -28,7 +28,7 @@ import java.util.Locale
 //
 // Everything OpenGL runs on one thread it owns: the EGL context is current
 // only there, so the texture, the SurfaceTexture and every draw happen on it.
-class GlRotator(
+class CameraGl(
     private val output: Surface,
     private val outWidth: Int,
     private val outHeight: Int,
