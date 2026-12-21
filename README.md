@@ -18,7 +18,7 @@ the computer. Two programs, one repository:
 They find each other on their own: over the cable with `adb` (used whenever a
 cable is plugged in), or over Wi-Fi on the same router.
 
-![The finnPhone window with the phone's screen beside the app's own screen](assets/screenshot.png)
+![finnPhone on the phone and on the computer, beside a speed test of the internet the phone gets through it](assets/screenshot.png)
 
 ## Requirements
 
