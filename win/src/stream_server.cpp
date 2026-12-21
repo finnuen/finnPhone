@@ -138,6 +138,13 @@ void EncodeLoop() {
       std::lock_guard<std::mutex> lock(g_jpeg_mu);
       g_jpeg.swap(jpeg);
       g_jpeg_version = version;
+    } else {
+      static bool logged = false;
+      if (!logged) {
+        logged = true;
+        LogLine("stream: JPEG encoding failed");
+      }
+      Sleep(100);
     }
   }
   if (factory) factory->Release();
@@ -173,10 +180,16 @@ void ClientLoop(SOCKET s) {
   }
 
   if (path.find("snapshot") != std::string::npos) {
+    // The encoder thread may not have produced anything yet: this client could
+    // be the first one. Wait briefly for a picture rather than say "none".
     std::vector<uint8_t> jpeg;
-    {
-      std::lock_guard<std::mutex> lock(g_jpeg_mu);
-      jpeg = g_jpeg;
+    for (int i = 0; i < 150; ++i) {
+      {
+        std::lock_guard<std::mutex> lock(g_jpeg_mu);
+        if (!g_jpeg.empty()) jpeg = g_jpeg;
+      }
+      if (!jpeg.empty()) break;
+      Sleep(10);
     }
     if (jpeg.empty()) {
       const char* msg = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n"

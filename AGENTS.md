@@ -182,9 +182,12 @@ read it. Never edit a version anywhere else.
   (`EGLExt.EGL_RECORDABLE_ANDROID`). Without it the gralloc buffers are
   allocated for display, and the encoder dies on the first frame with
   `EglImage dataspace changed` then `UNKNOWN_ERROR`.
-- **The camera picture is rotated in OpenGL, not by Camera2.** A Surface output
-  cannot carry rotation, so `GlRotator` is the only thing that makes the
-  picture upright; dropping it sends the PC a sideways image.
+- **The camera picture's rotation comes from SurfaceTexture, not from us.**
+  Camera2 cannot rotate a Surface output; the transform matrix SurfaceTexture
+  hands out already turns the buffer upright for the display orientation (it is
+  the preview transform). `GlRotator` only draws with it - applying another
+  rotation on top sends the picture turned. The encoder's width and height are
+  the swapped camera size, so the aspect ratio stays exact.
 - **`applicationId`** is `com.finnuen.finnphone`. Changing it means nobody can
   update over the old copy.
 

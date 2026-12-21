@@ -16,10 +16,15 @@ import android.view.Surface
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.Locale
 
-// Draws the camera's external texture into the encoder's input surface,
-// rotated upright on the way. Camera2 cannot rotate a Surface output, and the
-// computer should get the picture the way the phone is held.
+// Draws the camera's external texture into the encoder's input surface.
+//
+// The rotation is not done here: SurfaceTexture's own transform matrix already
+// turns the camera buffer upright for the current display orientation (it is
+// the same matrix the camera preview uses), so applying it is all that is
+// needed. The encoder's width and height are chosen from the rotated size
+// instead, which keeps the aspect ratio exact.
 //
 // Everything OpenGL runs on one thread it owns: the EGL context is current
 // only there, so the texture, the SurfaceTexture and every draw happen on it.
@@ -29,7 +34,6 @@ class GlRotator(
     private val outHeight: Int,
     private val bufferWidth: Int,
     private val bufferHeight: Int,
-    rotationDegrees: Int,
 ) {
   private val lock = Object()
   private var ready = false
@@ -45,9 +49,9 @@ class GlRotator(
   private var samplerHandle = 0
   private var surfaceTexture: SurfaceTexture? = null
   private var cameraSurface: Surface? = null
+  private var loggedMatrix = false
 
   private val frameMatrix = FloatArray(16)
-  private val rotation = cameraRotationMatrix(rotationDegrees)
 
   // The Surface the camera writes into. Valid after start() succeeds.
   val inputSurface: Surface? get() = cameraSurface
@@ -215,7 +219,15 @@ class GlRotator(
     try {
       st.updateTexImage()
       st.getTransformMatrix(frameMatrix)
-      val matrix = multiplyMat4(frameMatrix, rotation)
+      if (!loggedMatrix) {
+        loggedMatrix = true
+        // Once per session: the transform the framework gives, next to the
+        // sizes. A scale here that is not 1 would show as a stretched picture.
+        val shown = frameMatrix.joinToString(",") { String.format(Locale.US, "%.3f", it) }
+        Log.i(
+            "finnPhone",
+            "camera ST [$shown] buffer ${bufferWidth}x$bufferHeight out ${outWidth}x$outHeight")
+      }
 
       GLES20.glViewport(0, 0, outWidth, outHeight)
       GLES20.glClearColor(0f, 0f, 0f, 1f)
@@ -224,7 +236,7 @@ class GlRotator(
       GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
       GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
       GLES20.glUniform1i(samplerHandle, 0)
-      GLES20.glUniformMatrix4fv(matrixHandle, 1, false, matrix, 0)
+      GLES20.glUniformMatrix4fv(matrixHandle, 1, false, frameMatrix, 0)
 
       quadBuffer.position(0)
       GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, quadBuffer)

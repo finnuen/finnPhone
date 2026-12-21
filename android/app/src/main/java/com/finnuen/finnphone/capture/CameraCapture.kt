@@ -21,9 +21,10 @@ import kotlin.math.max
 import kotlin.math.min
 
 // The phone's camera into the H.264 encoder. Camera2 writes into a
-// SurfaceTexture and GlRotator turns that into an upright picture on the
-// encoder's input surface, so the computer receives it the way the phone is
-// held.
+// SurfaceTexture; GlRotator draws it onto the encoder's input surface with the
+// SurfaceTexture's own transform, which is what turns the buffer upright for
+// the current orientation. The encoder is sized to the rotated camera size, so
+// the picture keeps its aspect ratio.
 class CameraCapture(
     private val context: Context,
     private val lensFacing: Int,
@@ -73,7 +74,7 @@ class CameraCapture(
       return false
     }
 
-    val chosen = chooseSize(sizes)
+    val chosen = chooseSize(sizes, targetAspect(chars))
     val rotation = rotationDegrees(chars)
     val swap = rotation == 90 || rotation == 270
     val encW = (if (swap) chosen.height else chosen.width) and 0xFFFFFFFE.toInt()
@@ -82,7 +83,7 @@ class CameraCapture(
     if (!encoder.configure(encW, encH, overCable)) return false
     val surface = encoder.inputSurface ?: return false
 
-    val rotator = GlRotator(surface, encW, encH, chosen.width, chosen.height, rotation)
+    val rotator = GlRotator(surface, encW, encH, chosen.width, chosen.height)
     if (!rotator.start()) {
       sink.onError("The camera's OpenGL step did not start.")
       encoder.stop()
@@ -134,9 +135,21 @@ class CameraCapture(
     handler = null
   }
 
-  // 16:9 is what a webcam is, and the link's hint caps the size. When nothing
-  // fits the cap, the smallest picture is picked rather than the largest.
-  private fun chooseSize(sizes: Array<Size>): Size {
+  // The sensor's own shape. A size with this aspect is the full sensor: the
+  // HAL has nothing to crop and no reason to squeeze, so the picture is the
+  // most faithful one the camera can give.
+  private fun targetAspect(chars: CameraCharacteristics): Float {
+    val active = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+    if (active != null && active.height() > 0 && active.width() > 0) {
+      return active.width().toFloat() / active.height()
+    }
+    return 16f / 9f
+  }
+
+  // Prefers the sensor's aspect within the link's size cap, and the largest
+  // such size. When nothing fits the cap, the smallest picture is picked
+  // rather than the largest.
+  private fun chooseSize(sizes: Array<Size>, targetAspect: Float): Size {
     val even = sizes.filter {
       it.width % 2 == 0 && it.height % 2 == 0 && min(it.width, it.height) >= 240
     }
@@ -147,14 +160,18 @@ class CameraCapture(
     } else {
       pool.sortedBy { max(it.width, it.height) }.take(1)
     }
-    val wide = within.filter { abs(it.width.toFloat() / it.height - 16f / 9f) < 0.02 }
-    val list = if (wide.isNotEmpty()) wide else within
+    val matching = within.filter {
+      abs(it.width.toFloat() / it.height - targetAspect) < 0.02f
+    }
+    val list = if (matching.isNotEmpty()) matching else within
     return list.maxByOrNull { max(it.width, it.height) } ?: sizes[0]
   }
 
-  // How far the camera buffer has to turn clockwise to stand upright in the
-  // phone's current orientation. The front sensor reads the other way round,
-  // which is why its formula adds the display rotation instead of subtracting.
+  // How far the camera buffer turns to stand upright in the phone's current
+  // orientation. Only the encoder's dimensions depend on it: the picture itself
+  // is turned by SurfaceTexture's own transform, which already knows this. The
+  // front sensor reads the other way round, which is why its formula adds the
+  // display rotation instead of subtracting.
   private fun rotationDegrees(chars: CameraCharacteristics): Int {
     val sensor = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
     val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
