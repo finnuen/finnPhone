@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import com.finnuen.finnphone.MainActivity
 import com.finnuen.finnphone.R
 import com.finnuen.finnphone.data.Settings
+import com.finnuen.finnphone.capture.H264Encoder
 import com.finnuen.finnphone.capture.ScreenCapture
 import com.finnuen.finnphone.net.Link
 import com.finnuen.finnphone.net.Proto
@@ -160,7 +161,7 @@ class MirrorService : Service() {
 
       val cap = ScreenCapture(this@MirrorService, mediaProjection, host == "127.0.0.1",
         maxEdge,
-        object : ScreenCapture.Sink {
+        object : H264Encoder.Sink {
         override fun onFrame(flags: Int, width: Int, height: Int, data: ByteArray, length: Int) {
           streamer.send(flags, width, height, data, length)
         }

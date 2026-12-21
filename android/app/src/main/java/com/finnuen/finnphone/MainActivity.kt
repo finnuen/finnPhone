@@ -24,6 +24,7 @@ import com.finnuen.finnphone.net.Discovery
 import com.finnuen.finnphone.net.Link
 import com.finnuen.finnphone.net.Proto
 import com.finnuen.finnphone.net.Updates
+import com.finnuen.finnphone.service.CameraService
 import com.finnuen.finnphone.service.ControlService
 import com.finnuen.finnphone.service.MirrorService
 import com.finnuen.finnphone.service.TetherService
@@ -61,6 +62,15 @@ class MainActivity : ComponentActivity() {
   private val notificationPermission =
       registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+  private val cameraPermission =
+      registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+          startCamera()
+        } else {
+          Link.message.value = "The camera needs Android's permission."
+        }
+      }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     projectionManager = getSystemService(MediaProjectionManager::class.java)
@@ -81,6 +91,7 @@ class MainActivity : ComponentActivity() {
         val pcs by Discovery.pcs.collectAsState()
         var tetherRunning by remember { mutableStateOf(Settings.tetherRunning) }
         var mirrorRunning by remember { mutableStateOf(Settings.mirrorRunning) }
+        var cameraRunning by remember { mutableStateOf(Settings.cameraRunning) }
         // Polled rather than observed: the switches live outside this screen
         // (a service, or Android's own accessibility page) and can change while
         // it is open.
@@ -91,6 +102,7 @@ class MainActivity : ComponentActivity() {
           while (true) {
             tetherRunning = Settings.tetherRunning
             mirrorRunning = Settings.mirrorRunning
+            cameraRunning = Settings.cameraRunning
             controlEnabled = ControlService.isEnabledIn(this@MainActivity)
             delay(1000)
           }
@@ -104,11 +116,14 @@ class MainActivity : ComponentActivity() {
             busy = busy,
             tetherRunning = tetherRunning,
             mirrorRunning = mirrorRunning,
+            cameraRunning = cameraRunning,
             controlEnabled = controlEnabled,
             updateAvailable = updateAvailable,
             onConnect = { pc -> connect(pc, null) },
             onDisconnect = { disconnectEverything() },
             onStartMirror = { if (mirrorRunning) stopMirror() else startCapture() },
+            onStartCamera = { if (cameraRunning) stopCamera() else startCameraFlow() },
+            onFlipCamera = { CameraService.flip(this@MainActivity) },
             onToggleTether = { if (tetherRunning) stopTether() else startTether() },
             onEnableControl = { openAccessibilitySettings() },
             onOpenUpdate = { Updates.open(this@MainActivity) },
@@ -154,7 +169,28 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun startCapture() {
+    // One video stream: the camera goes off before the screen goes on.
+    if (Settings.cameraRunning) stopCamera()
     captureLauncher.launch(projectionManager.createScreenCaptureIntent())
+  }
+
+  private fun startCameraFlow() {
+    if (Settings.mirrorRunning) stopMirror()
+    if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED) {
+      startCamera()
+    } else {
+      cameraPermission.launch(Manifest.permission.CAMERA)
+    }
+  }
+
+  private fun startCamera() {
+    val session = Link.session.value ?: return
+    CameraService.start(this, session)
+  }
+
+  private fun stopCamera() {
+    CameraService.stop(this)
   }
 
   private fun startTether() {
@@ -179,6 +215,7 @@ class MainActivity : ComponentActivity() {
   // a VPN behind with no control link would strand the phone's traffic.
   private fun disconnectEverything() {
     stopMirror()
+    stopCamera()
     stopTether()
     Link.disconnect()
   }

@@ -25,6 +25,9 @@ android/.kotlin/
 *.jks
 *.keystore
 
+# The release note is a local draft for the user to review, never published
+RELEASENOTE.md
+
 # Editors
 .vs/
 .idea/

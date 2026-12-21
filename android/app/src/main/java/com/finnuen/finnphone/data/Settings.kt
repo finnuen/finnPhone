@@ -56,6 +56,20 @@ object Settings {
       p()?.edit()?.putBoolean("mirror_running", value)?.apply()
     }
 
+  var cameraRunning: Boolean
+    get() = p()?.getBoolean("camera_running", false) ?: false
+    set(value) {
+      p()?.edit()?.putBoolean("camera_running", value)?.apply()
+    }
+
+  // CameraCharacteristics.LENS_FACING_BACK is 0 and LENS_FACING_FRONT is 1.
+  // Remembered so the next camera session opens the lens last used.
+  var cameraFacing: Int
+    get() = p()?.getInt("camera_facing", 0) ?: 0
+    set(value) {
+      p()?.edit()?.putInt("camera_facing", value)?.apply()
+    }
+
   val deviceName: String
     get() = Build.MODEL ?: "phone"
 }

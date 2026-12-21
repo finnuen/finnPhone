@@ -23,6 +23,7 @@
 #include "net.h"
 #include "proxy.h"
 #include "servers.h"
+#include "stream_server.h"
 #include "surface.h"
 #include "theme.h"
 #include "update_check.h"
@@ -867,6 +868,11 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     return 1;
   }
 
+  // The picture is also served to programs on this computer (OBS, VLC, a
+  // browser) as MJPEG on localhost. Its own listener, so a port clash only
+  // costs the stream, not the app.
+  fp::StartStreamServer(&g_app.surface, g_app.settings.port_stream);
+
   // The cable is a second, independent path: adb reverse makes the phone's
   // 127.0.0.1 reach this program. It runs after the listeners are up, because
   // the tunnel is useless until they are.
@@ -891,6 +897,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   }
 
   fp::AdbStop();
+  fp::StopStreamServer();
   fp::StopAllServers();
   DestroyFonts();
   fp::LogLine("exit");

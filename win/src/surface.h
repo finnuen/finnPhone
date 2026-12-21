@@ -22,9 +22,14 @@ class FrameSurface {
   bool Size(int* w, int* h) const;
   bool Empty() const;
 
+  // Rises whenever the picture changes. A reader that remembers the last
+  // value can tell a new frame from the same one without comparing megabytes.
+  uint64_t Version() const;
+
  private:
   mutable std::mutex mu_;
   Frame frame_;
+  uint64_t version_ = 0;
 };
 
 // NV12 (limited range, 8 bit) to BGRA, per pixel, no libraries. Only the first

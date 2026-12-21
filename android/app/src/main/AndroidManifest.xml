@@ -6,7 +6,13 @@
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+  <uses-permission android:name="android.permission.CAMERA" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+  <!-- The camera is an extra way to use the phone with the computer; the app
+       works, and installs, on a phone without one. -->
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
 
   <application
       android:name=".App"
@@ -31,6 +37,11 @@
         android:name=".service.MirrorService"
         android:exported="false"
         android:foregroundServiceType="mediaProjection" />
+
+    <service
+        android:name=".service.CameraService"
+        android:exported="false"
+        android:foregroundServiceType="camera" />
 
     <service
         android:name=".service.TetherService"

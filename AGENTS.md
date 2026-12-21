@@ -68,14 +68,19 @@ Needed, and the build says which one is missing rather than half-succeeding:
 | `win\src\surface.cpp` | NV12 → BGRA and the shared "latest frame" surface |
 | `win\src\net.cpp` | sockets, line reader, exact reads |
 | `win\src\settings.cpp` | `%LOCALAPPDATA%\finnPhone\settings.ini`, one file |
+| `win\src\stream_server.cpp` | the picture as MJPEG on 127.0.0.1 for OBS and the like |
 | `android\...\net\` | discovery, control link, video writer, protocol primitives |
 | `android\...\capture\ScreenCapture.kt` | MediaProjection → MediaCodec |
-| `android\...\service\MirrorService.kt` | foreground service that owns capture |
+| `android\...\capture\CameraCapture.kt` | Camera2 → MediaCodec; the lens and the picture size |
+| `android\...\capture\GlRotator.kt` | camera texture → upright picture on the encoder surface (EGL/GL) |
+| `android\...\capture\H264Encoder.kt` | the one encoder both captures feed: profile fallback, bitrate, drain |
+| `android\...\service\MirrorService.kt` | foreground service that owns the screen capture |
+| `android\...\service\CameraService.kt` | foreground service that owns the camera stream |
 | `android\...\service\TetherService.kt` | VpnService + hev, the internet side |
 | `android\...\service\ControlService.kt` | accessibility gestures, input side |
 | `android\...\ui\HomeScreen.kt` | the whole phone UI |
 | `docs\protocol.md` | the wire format. Change it and both sides in one commit |
-| `RELEASENOTE.md` | the body of the next release; its digests must match the files uploaded |
+| `RELEASENOTE.md` | local only, never committed: the body of the next release, left for the user to review |
 | `assets\screenshot.png` | the picture the README shows |
 | `tools\bump-version.ps1` | owns `VERSION` |
 | `tools\make-icons.ps1` | builds every icon from `assets\icon-source.jpg` |
@@ -170,6 +175,16 @@ read it. Never edit a version anywhere else.
   The stream header carries the real width, `SetCrop` passes it on, and
   `Nv12ToBgra` converts only that part. The GPU path crops with the video
   processor's source rectangle.
+- **The camera and the mirror share the one video stream.** Only one runs at a
+  time; the buttons stop the other. Two captures at once would race for the
+  single video connection.
+- **The EGL config behind the encoder surface must be recordable**
+  (`EGLExt.EGL_RECORDABLE_ANDROID`). Without it the gralloc buffers are
+  allocated for display, and the encoder dies on the first frame with
+  `EglImage dataspace changed` then `UNKNOWN_ERROR`.
+- **The camera picture is rotated in OpenGL, not by Camera2.** A Surface output
+  cannot carry rotation, so `GlRotator` is the only thing that makes the
+  picture upright; dropping it sends the PC a sideways image.
 - **`applicationId`** is `com.finnuen.finnphone`. Changing it means nobody can
   update over the old copy.
 

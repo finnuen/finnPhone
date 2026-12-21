@@ -50,7 +50,8 @@ public class FinnCap {
 }
 '@
 
-$proc = Get-Process finnPhone_v1.0 -ErrorAction SilentlyContinue | Select-Object -First 1
+$proc = Get-Process finnPhone_v* -ErrorAction SilentlyContinue |
+  Sort-Object StartTime -Descending | Select-Object -First 1
 if (-not $proc) {
   Write-Output "finnPhone is not running"
   exit 1

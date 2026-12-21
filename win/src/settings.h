@@ -14,6 +14,8 @@ struct Settings {
   int port_tether = 5323;
   int port_discovery = 5320;
   int port_helper = 5324;
+  // Localhost only: the MJPEG stream of the picture, for OBS and the like.
+  int port_stream = 5325;
 
   // Shown in the window, typed once on the phone. Six digits.
   std::string pin;

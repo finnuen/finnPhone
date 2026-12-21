@@ -33,6 +33,7 @@ add_executable(finnPhone WIN32
   src/servers.cpp
   src/adb.cpp
   src/proxy.cpp
+  src/stream_server.cpp
   src/update_check.cpp
   src/selftest.cpp
   src/idle_screen.cpp
@@ -58,6 +59,7 @@ target_link_libraries(finnPhone PRIVATE
   ole32
   shell32
   shlwapi
+  windowscodecs
   comctl32
   iphlpapi
   winhttp

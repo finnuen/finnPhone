@@ -10,9 +10,10 @@ Your phone's internet through your computer's cable, and your phone's screen on
 the computer. Two programs, one repository:
 
 - **finnPhone.exe** — Windows 10/11. Gives the phone a way out to the network
-  through its own connection, and shows the phone's screen.
+  through its own connection, and shows the phone's screen or camera.
 - **finnPhone.apk** — Android 10 or newer. Routes its traffic through the
-  computer when asked, captures the screen, and takes the computer's taps.
+  computer when asked, captures the screen or the camera, and takes the
+  computer's taps.
 
 They find each other on their own: over the cable with `adb` (used whenever a
 cable is plugged in), or over Wi-Fi on the same router.
@@ -65,6 +66,10 @@ Then, on the phone:
   *Control* opens Android's accessibility page, which is what lets the computer
   tap and type. The mouse clicks and drags, the wheel scrolls, typing goes into
   the focused field, and the *Phone* menu has Back, Home and Recent apps.
+- **Use the camera** sends the phone's camera picture to the computer instead,
+  which is what a webcam is for. Android asks once for the camera permission;
+  *Switch camera* flips between the lenses. One picture at a time: starting the
+  camera stops mirroring, and the other way round.
 
 `F11` makes the picture full screen. The window keeps the phone's shape: drag
 any edge and the other side follows, so there are never black bars. `Ctrl+V`
@@ -77,6 +82,12 @@ The mirror decodes on the GPU by default (*View → GPU decoding* turns that off
 and the phone sends a 1920-long-edge picture when the computer can decode it,
 1280 when it cannot. The cable therefore carries about 10 Mbit/s of High-profile
 H.264, which is what keeps text sharp instead of blocky.
+
+Whatever the window shows - the screen or the camera - is also served on this
+computer as an MJPEG stream at `http://127.0.0.1:5325/`, which OBS (as a media
+source), VLC or a browser can open; `http://127.0.0.1:5325/snapshot` answers one
+JPEG. It listens on localhost only, and the port is `stream_port` in
+`settings.ini`.
 
 ## Limits
 

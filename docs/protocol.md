@@ -125,6 +125,10 @@ has no picture yet or after it has dropped frames.
 A new resolution arrives as a new width/height pair on any packet; the PC
 re-creates its decoder when they change.
 
+The same stream carries the camera when the phone sends a lens instead of the
+screen: same header, same encoder settings. The computer cannot tell the two
+apart, so nothing on its side changes.
+
 ## Tether (5323)
 
 Standard SOCKS5 (RFC 1928) with username/password authentication (RFC 1929):

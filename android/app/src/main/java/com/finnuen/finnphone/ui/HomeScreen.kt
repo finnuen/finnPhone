@@ -44,11 +44,14 @@ fun HomeScreen(
     busy: Boolean,
     tetherRunning: Boolean,
     mirrorRunning: Boolean,
+    cameraRunning: Boolean,
     controlEnabled: Boolean,
     updateAvailable: String?,
     onConnect: (Discovery.Pc) -> Unit,
     onDisconnect: () -> Unit,
     onStartMirror: () -> Unit,
+    onStartCamera: () -> Unit,
+    onFlipCamera: () -> Unit,
     onToggleTether: () -> Unit,
     onEnableControl: () -> Unit,
     onOpenUpdate: () -> Unit,
@@ -99,6 +102,27 @@ fun HomeScreen(
               "The screen is on the computer.",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = onStartCamera,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)) {
+          Text(
+              if (cameraRunning) "Stop camera" else "Use the camera",
+              style = MaterialTheme.typography.titleMedium)
+        }
+        if (cameraRunning) {
+          Spacer(Modifier.height(8.dp))
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "The camera is on the computer.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onFlipCamera) { Text("Switch camera") }
+          }
         }
         Spacer(Modifier.height(10.dp))
         Button(

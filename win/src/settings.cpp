@@ -56,6 +56,7 @@ Settings LoadSettings() {
   s.port_discovery =
       ReadInt(L"network", L"discovery_port", s.port_discovery, file);
   s.port_helper = ReadInt(L"network", L"helper_port", s.port_helper, file);
+  s.port_stream = ReadInt(L"network", L"stream_port", s.port_stream, file);
 
   s.pin = ReadStr(L"security", L"pin", file);
   s.token = ReadStr(L"security", L"token", file);
@@ -100,6 +101,7 @@ void SaveSettings(const Settings& s) {
   WriteLine(file, L"network", L"discovery_port",
             std::to_wstring(s.port_discovery));
   WriteLine(file, L"network", L"helper_port", std::to_wstring(s.port_helper));
+  WriteLine(file, L"network", L"stream_port", std::to_wstring(s.port_stream));
 
   WriteLine(file, L"security", L"pin", Utf8ToWide(s.pin));
   WriteLine(file, L"security", L"token", Utf8ToWide(s.token));

@@ -12,6 +12,7 @@ void FrameSurface::Set(const uint8_t* bgra, int w, int h) {
   memcpy(frame_.bgra.data(), bgra, bytes);
   frame_.width = w;
   frame_.height = h;
+  ++version_;
 }
 
 void FrameSurface::Clear() {
@@ -19,6 +20,7 @@ void FrameSurface::Clear() {
   frame_.bgra.clear();
   frame_.width = 0;
   frame_.height = 0;
+  ++version_;
 }
 
 bool FrameSurface::Copy(Frame& out) const {
@@ -39,6 +41,11 @@ bool FrameSurface::Size(int* w, int* h) const {
   if (w) *w = frame_.width;
   if (h) *h = frame_.height;
   return true;
+}
+
+uint64_t FrameSurface::Version() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  return version_;
 }
 
 namespace {
