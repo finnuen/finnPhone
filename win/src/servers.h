@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <string>
 
 namespace fp {
@@ -24,5 +25,23 @@ bool SessionSidMatches(const std::string& sid);
 void SendToPhone(const std::string& line);
 void RequestKeyframe();
 void DisconnectSession();
+
+// Holds the control link for a whole file: a FILE header and its bytes must
+// not be split by another writer. Write the header and the payload, then let
+// it go out of scope.
+class PhoneFileWriter {
+ public:
+  PhoneFileWriter();
+  ~PhoneFileWriter();
+  PhoneFileWriter(const PhoneFileWriter&) = delete;
+  PhoneFileWriter& operator=(const PhoneFileWriter&) = delete;
+
+  bool valid() const;
+  bool Write(const void* data, size_t n);
+
+ private:
+  struct Impl;
+  Impl* impl_ = nullptr;
+};
 
 }  // namespace fp

@@ -30,6 +30,8 @@ struct Settings {
   bool gpu_decode = true;
   int scale_percent = 100;   // 100 = fit; other values are percentages of 1:1
   uint64_t last_update_epoch = 0;
+  // Where files from the phone are saved. Empty asks the first time.
+  std::string receive_dir;
 };
 
 Settings LoadSettings();

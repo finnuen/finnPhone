@@ -135,8 +135,23 @@ The same stream carries the camera when the phone sends a lens instead of the
 screen: same header, same encoder settings. The computer cannot tell the two
 apart, so nothing on its side changes.
 
-## Tether (5323)
+## Files
 
+Files travel both ways on the control connection. The sender writes one line,
+then exactly the announced number of raw bytes; the receiver's line reader must
+not read ahead, or the first bytes of the file are lost.
+
+```
+FILE <name-b64> <size>     <size> raw bytes follow on this connection
+FILESAVED <name-b64>      the phone wrote the file (PC -> phone)
+FILEFAIL <name-b64>       the phone could not write it
+```
+
+The name is a relative path with `/` separators and the receiver creates the
+folders. The phone writes under `Download/finnPhone` through MediaStore; the PC
+writes into the folder chosen once for received files.
+
+## Tether (5323)
 Standard SOCKS5 (RFC 1928) with username/password authentication (RFC 1929):
 the username is the `sid`, the password is `finnphone`. The phone's tunnel
 (`hev-socks5-tunnel`) is configured with `socks5.udp: 'tcp'`, so UDP travels

@@ -19,6 +19,7 @@
 #include "adb.h"
 #include "app.h"
 #include "common.h"
+#include "file_transfer.h"
 #include "idle_screen.h"
 #include "net.h"
 #include "proxy.h"
@@ -354,6 +355,13 @@ void UpdateTitle(HWND hwnd) {
     title += L"  \u2014  ";
     title += fp::Utf8ToWide(device);
   }
+  {
+    std::lock_guard<std::mutex> lock(g_app.transfer_mu);
+    if (!g_app.transfer_text.empty()) {
+      title += L"  \u2014  ";
+      title += fp::Utf8ToWide(g_app.transfer_text);
+    }
+  }
   SetWindowTextW(hwnd, title.c_str());
 }
 
@@ -471,6 +479,16 @@ void ShowAbout(HWND hwnd) {
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   switch (msg) {
     case WM_CREATE:
+      // Files dropped on the window go to the phone.
+      fp::FileTransferInit(hwnd);
+      return 0;
+
+    case WM_DROPFILES:
+      fp::HandleDroppedFiles((HDROP)wParam);
+      return 0;
+
+    case WM_APP_PICK_DIR:
+      fp::AnswerPickFolderRequest(hwnd);
       return 0;
 
     case WM_SIZE:

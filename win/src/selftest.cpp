@@ -295,6 +295,43 @@ bool RunSelfTest() {
           if (udp_thread.joinable()) udp_thread.join();
         }
 
+        // A file from the phone: the control thread reads the FILE line and
+        // exactly the announced bytes, and writes them into the receive
+        // folder. The folder is set here so no picker is involved.
+        {
+          wchar_t temp[MAX_PATH] = {};
+          GetTempPathW(MAX_PATH, temp);
+          std::wstring folder = std::wstring(temp) + L"finnPhoneSelftest";
+          CreateDirectoryW(folder.c_str(), nullptr);
+          std::string previous = g_app.settings.receive_dir;
+          g_app.settings.receive_dir = fp::WideToUtf8(folder);
+
+          std::string payload = "file payload \x01\x02 with bytes";
+          conn.WriteLine("FILE " + fp::Base64Encode("check/in.bin") + " " +
+                         std::to_string(payload.size()));
+          conn.WriteAll(payload.data(), payload.size());
+
+          std::wstring target = folder + L"\\check\\in.bin";
+          bool saved = false;
+          for (int i = 0; i < 60 && !saved; ++i) {
+            Sleep(50);
+            FILE* f = _wfopen(target.c_str(), L"rb");
+            if (!f) continue;
+            std::string got;
+            char buffer[256];
+            size_t n = 0;
+            while ((n = fread(buffer, 1, sizeof(buffer), f)) > 0) got.append(buffer, n);
+            fclose(f);
+            saved = got == payload;
+          }
+          check("files: phone -> pc, exact bytes", saved);
+
+          g_app.settings.receive_dir = previous;
+          DeleteFileW(target.c_str());
+          RemoveDirectoryW((folder + L"\\check").c_str());
+          RemoveDirectoryW(folder.c_str());
+        }
+
         conn.Close();
         for (int i = 0; i < 40 && fp::HasSession(); ++i) Sleep(50);
         check("control: session clears on close", !fp::HasSession());

@@ -49,6 +49,7 @@ fun HomeScreen(
     cameraZoom: Float,
     cameraMaxZoom: Float,
     cameraCropName: String,
+    transferStatus: String,
     controlEnabled: Boolean,
     updateAvailable: String?,
     onConnect: (Discovery.Pc) -> Unit,
@@ -216,6 +217,11 @@ fun HomeScreen(
             message,
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodyMedium)
+      }
+
+      if (transferStatus.isNotEmpty()) {
+        Spacer(Modifier.height(16.dp))
+        Text(transferStatus, style = MaterialTheme.typography.bodyMedium)
       }
 
       if (updateAvailable != null) {

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +23,7 @@ import androidx.lifecycle.lifecycleScope
 import com.finnuen.finnphone.capture.CameraControl
 import com.finnuen.finnphone.data.Settings
 import com.finnuen.finnphone.net.Discovery
+import com.finnuen.finnphone.net.FileTransfer
 import com.finnuen.finnphone.net.Link
 import com.finnuen.finnphone.net.Proto
 import com.finnuen.finnphone.net.Updates
@@ -32,6 +34,7 @@ import com.finnuen.finnphone.service.TetherService
 import com.finnuen.finnphone.ui.FinnPhoneTheme
 import com.finnuen.finnphone.ui.HomeScreen
 import com.finnuen.finnphone.ui.PinDialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -84,6 +87,8 @@ class MainActivity : ComponentActivity() {
 
     Discovery.start()
 
+    handleShare(intent)
+
     setContent {
       FinnPhoneTheme {
         val phase by Link.phase.collectAsState()
@@ -100,6 +105,7 @@ class MainActivity : ComponentActivity() {
         // it is open.
         var controlEnabled by remember { mutableStateOf(ControlService.isEnabledIn(this@MainActivity)) }
         val updateAvailable by Updates.available.collectAsState()
+        val transferStatus by FileTransfer.status.collectAsState()
         LaunchedEffect(Unit) { Updates.check(this@MainActivity) }
         LaunchedEffect(Unit) {
           while (true) {
@@ -123,6 +129,7 @@ class MainActivity : ComponentActivity() {
             cameraZoom = cameraState.zoom,
             cameraMaxZoom = cameraMaxZoom,
             cameraCropName = CameraControl.cropNames[cameraState.crop],
+            transferStatus = transferStatus,
             controlEnabled = controlEnabled,
             updateAvailable = updateAvailable,
             onConnect = { pc -> connect(pc, null) },
@@ -155,6 +162,48 @@ class MainActivity : ComponentActivity() {
   override fun onDestroy() {
     Discovery.stop()
     super.onDestroy()
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    handleShare(intent)
+  }
+
+  // Another app shared a file into finnPhone: it goes over the control link.
+  // The content URI is readable here because the grant comes with the intent.
+  private fun handleShare(intent: Intent?) {
+    if (intent == null) return
+    val action = intent.action
+    if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
+
+    val uris = ArrayList<Uri>()
+    if (action == Intent.ACTION_SEND) {
+      val uri = if (Build.VERSION.SDK_INT >= 33) {
+        intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+      } else {
+        @Suppress("DEPRECATION")
+        intent.getParcelableExtra(Intent.EXTRA_STREAM)
+      }
+      if (uri != null) uris.add(uri)
+    } else {
+      val list = if (Build.VERSION.SDK_INT >= 33) {
+        intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+      } else {
+        @Suppress("DEPRECATION")
+        intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+      }
+      if (list != null) uris.addAll(list)
+    }
+    if (uris.isEmpty()) return
+
+    if (Link.session.value == null) {
+      Link.message.value = "Connect to the computer first, then share again."
+      return
+    }
+    lifecycleScope.launch(Dispatchers.IO) {
+      for (uri in uris) FileTransfer.upload(this@MainActivity, uri)
+    }
   }
 
   private fun connect(pc: Discovery.Pc, pin: String?) {

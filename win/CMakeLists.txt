@@ -30,6 +30,7 @@ add_executable(finnPhone WIN32
   src/net.cpp
   src/surface.cpp
   src/decoder.cpp
+  src/file_transfer.cpp
   src/servers.cpp
   src/adb.cpp
   src/proxy.cpp

@@ -12,10 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.BufferedWriter
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 
@@ -46,8 +44,8 @@ object Link {
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private var socket: Socket? = null
-  private var reader: BufferedReader? = null
-  private var writer: BufferedWriter? = null
+  private var reader: LineReader? = null
+  private var writer: OutputStream? = null
   private var readJob: Job? = null
   private var pingJob: Job? = null
 
@@ -72,8 +70,8 @@ object Link {
       s.connect(InetSocketAddress(host, port), 4000)
       s.soTimeout = 6000
 
-      val out = BufferedWriter(OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8))
-      val input = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
+      val out = s.getOutputStream()
+      val input = LineReader(s.getInputStream())
 
       val nonce = randomHex(16)
       val auth = if (!pin.isNullOrBlank()) {
@@ -81,7 +79,7 @@ object Link {
       } else {
         "hmac:" + hmacSha256Hex(Settings.token, nonce)
       }
-      out.write("HELLO ${Proto.VERSION} ${b64Encode(deviceName)} $nonce $auth\n")
+      out.write("HELLO ${Proto.VERSION} ${b64Encode(deviceName)} $nonce $auth\n".toByteArray(Charsets.UTF_8))
       out.flush()
 
       val reply = input.readLine()
@@ -217,6 +215,12 @@ object Link {
               val text = ControlService.copyFocusedText()
               if (!text.isNullOrEmpty()) send("CLIP " + b64Encode(text))
             }
+            line.startsWith("FILE ") -> {
+              val p = line.removePrefix("FILE ").trim().split(' ')
+              val name = b64Decode(p.getOrElse(0) { "" })
+              val size = p.getOrNull(1)?.toLongOrNull() ?: -1L
+              if (name.isNotEmpty() && size >= 0) FileTransfer.receive(input, name, size)
+            }
             line.startsWith("CAM ") -> {
               val p = line.removePrefix("CAM ").trim().split(' ')
               when (p[0]) {
@@ -254,9 +258,40 @@ object Link {
   @Synchronized
   fun send(line: String) {
     try {
-      writer?.write(line + "\n")
-      writer?.flush()
+      val out = writer ?: return
+      out.write((line + "\n").toByteArray(Charsets.UTF_8))
+      out.flush()
     } catch (_: Exception) {
+    }
+  }
+
+  // Sends one file: the FILE line and its bytes under the same lock, so no
+  // keepalive can be written between them. Progress is reported per chunk.
+  @Synchronized
+  fun sendFile(
+      name: String,
+      size: Long,
+      input: InputStream,
+      onProgress: (done: Long, total: Long) -> Unit,
+  ): Boolean {
+    val out = writer ?: return false
+    return try {
+      out.write("FILE ${b64Encode(name)} $size\n".toByteArray(Charsets.UTF_8))
+      out.flush()
+      val buffer = ByteArray(64 * 1024)
+      var sent = 0L
+      while (sent < size) {
+        val want = minOf(buffer.size.toLong(), size - sent).toInt()
+        val read = input.read(buffer, 0, want)
+        if (read <= 0) return false
+        out.write(buffer, 0, read)
+        sent += read
+        onProgress(sent, size)
+      }
+      out.flush()
+      true
+    } catch (_: Exception) {
+      false
     }
   }
 

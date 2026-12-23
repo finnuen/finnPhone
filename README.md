@@ -81,6 +81,11 @@ pastes the Windows clipboard into the phone's focused field, at the caret;
 button hides the window to the tray (double-click the tray icon to bring it
 back); turn that off in *File* if you would rather it went to the taskbar.
 
+Files go both ways as well: drop a file or a folder on the window and it lands
+in `Download/finnPhone` on the phone (folders keep their tree), and sharing a
+file from any Android app into finnPhone saves it on the computer - the first
+one asks which folder, and the answer is remembered.
+
 The mirror decodes on the GPU by default (*View → GPU decoding* turns that off),
 and the phone sends a 1920-long-edge picture when the computer can decode it,
 1280 when it cannot. The cable therefore carries about 10 Mbit/s of High-profile

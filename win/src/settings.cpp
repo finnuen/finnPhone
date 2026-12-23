@@ -61,6 +61,7 @@ Settings LoadSettings() {
   s.pin = ReadStr(L"security", L"pin", file);
   s.token = ReadStr(L"security", L"token", file);
   s.last_device = ReadStr(L"session", L"last_device", file);
+  s.receive_dir = ReadStr(L"files", L"receive_dir", file);
 
   s.tether_enabled = ReadInt(L"view", L"tether_enabled", 1, file) != 0;
   s.fit_window = ReadInt(L"view", L"fit_window", 1, file) != 0;
@@ -106,6 +107,7 @@ void SaveSettings(const Settings& s) {
   WriteLine(file, L"security", L"pin", Utf8ToWide(s.pin));
   WriteLine(file, L"security", L"token", Utf8ToWide(s.token));
   WriteLine(file, L"session", L"last_device", Utf8ToWide(s.last_device));
+  WriteLine(file, L"files", L"receive_dir", Utf8ToWide(s.receive_dir));
 
   WriteLine(file, L"view", L"tether_enabled", s.tether_enabled ? L"1" : L"0");
   WriteLine(file, L"view", L"fit_window", s.fit_window ? L"1" : L"0");

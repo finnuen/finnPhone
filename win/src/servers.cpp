@@ -3,6 +3,7 @@
 #include "app.h"
 #include "common.h"
 #include "decoder.h"
+#include "file_transfer.h"
 #include "gpu.h"
 #include "net.h"
 #include "proxy.h"
@@ -270,6 +271,15 @@ void HandleControl(Conn conn) {
       if (!text.empty() && WriteClipboardUtf8(g_app.hwnd, text)) {
         LogLine("control: clipboard from phone (%zu bytes)", text.size());
       }
+    } else if (p[0] == "FILE" && p.size() >= 3) {
+      // A file follows on this same connection: the line reader has kept the
+      // bytes behind the line, so they are still there to read exactly.
+      uint64_t size = strtoull(p[2].c_str(), nullptr, 10);
+      ReceiveFileFromPhone(session->control, Base64Decode(p[1]), size);
+    } else if (p[0] == "FILESAVED" && p.size() >= 2) {
+      LogLine("phone saved '%s'", Base64Decode(p[1]).c_str());
+    } else if (p[0] == "FILEFAIL" && p.size() >= 2) {
+      LogLine("phone could not save '%s'", Base64Decode(p[1]).c_str());
     } else {
       LogLine("control: ignored '%s'", incoming.c_str());
     }
@@ -675,6 +685,31 @@ void DisconnectSession() {
   s->Send("STOP user");
   s->Close();
   ClearSession(s);
+}
+
+struct PhoneFileWriter::Impl {
+  std::shared_ptr<Session> session;
+  std::unique_lock<std::mutex> lock;
+};
+
+PhoneFileWriter::PhoneFileWriter() {
+  auto session = CurrentSession();
+  if (!session || session->closed.load()) return;
+  auto* impl = new Impl{session, std::unique_lock<std::mutex>(session->write_mu)};
+  if (session->closed.load()) {
+    delete impl;
+    return;
+  }
+  impl_ = impl;
+}
+
+PhoneFileWriter::~PhoneFileWriter() { delete impl_; }
+
+bool PhoneFileWriter::valid() const { return impl_ != nullptr; }
+
+bool PhoneFileWriter::Write(const void* data, size_t n) {
+  if (!impl_) return false;
+  return impl_->session->control.WriteAll(data, n);
 }
 
 }  // namespace fp

@@ -38,6 +38,11 @@ struct AppState {
   // tell that the phone changed its picture.
   std::atomic<int> stream_w{0};
   std::atomic<int> stream_h{0};
+
+  // "Sending photo.jpg 45%", shown in the title while a file moves. Guarded by
+  // transfer_mu; empty when nothing is transferring.
+  std::mutex transfer_mu;
+  std::string transfer_text;
 };
 
 extern AppState g_app;
@@ -47,3 +52,4 @@ extern AppState g_app;
 #define WM_APP_TRAY (WM_APP + 3)
 #define WM_APP_UPDATE (WM_APP + 4)
 #define WM_APP_PICTURE (WM_APP + 5)
+#define WM_APP_PICK_DIR (WM_APP + 6)

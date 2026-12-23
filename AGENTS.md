@@ -69,6 +69,9 @@ Needed, and the build says which one is missing rather than half-succeeding:
 | `win\src\net.cpp` | sockets, line reader, exact reads |
 | `win\src\settings.cpp` | `%LOCALAPPDATA%\finnPhone\settings.ini`, one file |
 | `win\src\stream_server.cpp` | the picture as MJPEG on 127.0.0.1 for OBS and the like |
+| `win\src\file_transfer.cpp` | files both ways: dropped files to the phone, shared files from it |
+| `android\...\net\LineReader.kt` | lines and raw byte runs from one stream - FILE payloads depend on it |
+| `android\...\net\FileTransfer.kt` | writes received files to Download/finnPhone, uploads shared ones |
 | `android\...\net\` | discovery, control link, video writer, protocol primitives |
 | `android\...\capture\ScreenCapture.kt` | MediaProjection → MediaCodec |
 | `android\...\capture\CameraCapture.kt` | Camera2 → MediaCodec; the lens and the picture size |
@@ -190,6 +193,11 @@ read it. Never edit a version anywhere else.
   the preview transform). `CameraGl` only draws with it - applying another
   rotation on top sends the picture turned. The encoder's width and height are
   the swapped camera size, so the aspect ratio stays exact.
+- **The control link carries raw bytes after a FILE line.** Both readers must
+  hand over exactly the announced bytes and nothing else: the phone uses
+  `LineReader` for this reason, never a `BufferedReader`, and the PC's `Conn`
+  keeps its leftovers in one place. A receiver that buffers ahead corrupts the
+  file and every line after it.
 - **`applicationId`** is `com.finnuen.finnphone`. Changing it means nobody can
   update over the old copy.
 
