@@ -143,6 +143,7 @@ enum MenuId {
   kIdActual,
   kIdSendKeyframe,
   kIdNewPin,
+  kIdReceiveDir,
   kIdAbout,
   kIdOpenLog,
   kIdBack,
@@ -399,6 +400,7 @@ HMENU BuildMenu() {
   HMENU file = CreatePopupMenu();
   AppendMenuW(file, MF_STRING, kIdDisconnect, L"&Disconnect");
   AppendMenuW(file, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(file, MF_STRING, kIdReceiveDir, L"Change save &folder\u2026");
   AppendMenuW(file, MF_STRING, kIdMinimizeToTray, L"Minimise to &tray");
   AppendMenuW(file, MF_STRING, kIdTrayBehaviour,
               L"Minimise button hides to the tray");
@@ -791,6 +793,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
           return 0;
         case kIdSendKeyframe:
           fp::RequestKeyframe();
+          return 0;
+        case kIdReceiveDir:
+          fp::ChooseReceiveFolder(hwnd);
           return 0;
         case kIdBack:
           fp::SendToPhone("KEY back");

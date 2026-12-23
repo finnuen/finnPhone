@@ -27,4 +27,8 @@ bool ReceiveFileFromPhone(Conn& conn, const std::string& name, uint64_t size);
 // and waits while the window shows the folder picker.
 void AnswerPickFolderRequest(HWND hwnd);
 
+// Shows the folder picker and remembers the answer (File -> Change save
+// folder). Called on the window thread.
+void ChooseReceiveFolder(HWND hwnd);
+
 }  // namespace fp

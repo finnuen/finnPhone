@@ -46,6 +46,22 @@ std::string Percent(uint64_t done, uint64_t total) {
   return std::to_string(done * 100 / (total ? total : 1)) + "%";
 }
 
+// One folder question, asked on the window thread. Empty when cancelled.
+std::wstring BrowseFolder(HWND owner) {
+  BROWSEINFOW info = {};
+  info.hwndOwner = owner;
+  info.lpszTitle = L"Where should files from the phone go?";
+  info.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+  PIDLIST_ABSOLUTE id = SHBrowseForFolderW(&info);
+  std::wstring picked;
+  if (id) {
+    wchar_t path[MAX_PATH] = {};
+    if (SHGetPathFromIDListW(id, path)) picked = path;
+    CoTaskMemFree(id);
+  }
+  return picked;
+}
+
 // The receive folder, asking the window once when it has never been chosen.
 // A cancelled dialog falls back to Downloads for this file without saving the
 // choice, so the next file asks again.
@@ -247,20 +263,18 @@ bool ReceiveFileFromPhone(Conn& conn, const std::string& name, uint64_t size) {
 }
 
 void AnswerPickFolderRequest(HWND hwnd) {
-  std::wstring picked;
-  BROWSEINFOW info = {};
-  info.hwndOwner = hwnd;
-  info.lpszTitle = L"Where should files from the phone go?";
-  info.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-  PIDLIST_ABSOLUTE id = SHBrowseForFolderW(&info);
-  if (id) {
-    wchar_t path[MAX_PATH] = {};
-    if (SHGetPathFromIDListW(id, path)) picked = path;
-    CoTaskMemFree(id);
-  }
+  std::wstring picked = BrowseFolder(hwnd);
   std::lock_guard<std::mutex> lock(g_pick_mu);
   g_pick_result = picked;
   if (g_pick_done) SetEvent(g_pick_done);
+}
+
+void ChooseReceiveFolder(HWND hwnd) {
+  std::wstring picked = BrowseFolder(hwnd);
+  if (picked.empty()) return;
+  g_app.settings.receive_dir = WideToUtf8(picked);
+  SaveSettings(g_app.settings);
+  LogLine("file: received files go to %s", WideToUtf8(picked).c_str());
 }
 
 }  // namespace fp
