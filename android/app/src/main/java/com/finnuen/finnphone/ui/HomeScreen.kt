@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.finnuen.finnphone.BuildConfig
 import com.finnuen.finnphone.net.Discovery
@@ -237,18 +238,24 @@ fun HomeScreen(
               Spacer(Modifier.weight(1f))
               TextButton(onClick = onClearTransfers) { Text("Clear") }
             }
-            for (entry in transferLog.take(6)) {
-              Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            for (entry in transferLog) {
+              Row(
+                  Modifier
+                      .fillMaxWidth()
+                      .padding(vertical = 3.dp),
+                  verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    (if (entry.sent) "\u2191 " else "\u2193 ") + entry.name,
+                    (if (entry.sent) "\u2191 " else "\u2193 ") + entry.name +
+                        (if (entry.count > 1) "  \u00d7${entry.count}" else ""),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (entry.ok) MaterialTheme.colorScheme.onSurface
                             else MaterialTheme.colorScheme.error,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f))
                 Text(
                     android.text.format.Formatter.formatShortFileSize(
-                        LocalContext.current, entry.bytes),
+                        LocalContext.current, entry.bytes) + "  " + shortTime(entry.time),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
@@ -277,8 +284,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun PcCard(pc: Discovery.Pc, enabled: Boolean, onClick: () -> Unit) {
-  Card(Modifier.fillMaxWidth()) {
+private fun PcCard(pc: Discovery.Pc, enabled: Boolean, onClick: () -> Unit) {  Card(Modifier.fillMaxWidth()) {
     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Text(
@@ -323,4 +329,11 @@ fun PinDialog(pcName: String, onCancel: () -> Unit, onSubmit: (String) -> Unit) 
       dismissButton = {
         TextButton(onClick = onCancel) { Text("Cancel") }
       })
+}
+
+// A transfer's time, short: the clock for today, the date for older ones.
+private fun shortTime(millis: Long): String {
+  val pattern = if (System.currentTimeMillis() - millis < 24 * 3600 * 1000L) "HH:mm" else "dd/MM"
+  return java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault())
+      .format(java.util.Date(millis))
 }
