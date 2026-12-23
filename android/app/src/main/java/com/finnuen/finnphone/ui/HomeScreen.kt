@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -235,6 +236,11 @@ fun HomeScreen(
           Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Text("Files", style = MaterialTheme.typography.titleSmall)
+              Spacer(Modifier.width(8.dp))
+              Text(
+                  "sort by last transfer",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant)
               Spacer(Modifier.weight(1f))
               TextButton(onClick = onClearTransfers) { Text("Clear") }
             }
@@ -245,8 +251,7 @@ fun HomeScreen(
                       .padding(vertical = 3.dp),
                   verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    (if (entry.sent) "\u2191 " else "\u2193 ") + entry.name +
-                        (if (entry.count > 1) "  \u00d7${entry.count}" else ""),
+                    (if (entry.sent) "\u25B2 " else "\u25BC ") + entry.name,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (entry.ok) MaterialTheme.colorScheme.onSurface
                             else MaterialTheme.colorScheme.error,
