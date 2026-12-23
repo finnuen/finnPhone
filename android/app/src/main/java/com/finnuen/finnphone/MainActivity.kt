@@ -29,6 +29,7 @@ import com.finnuen.finnphone.net.Proto
 import com.finnuen.finnphone.net.Updates
 import com.finnuen.finnphone.service.CameraService
 import com.finnuen.finnphone.service.ControlService
+import com.finnuen.finnphone.service.LinkService
 import com.finnuen.finnphone.service.MirrorService
 import com.finnuen.finnphone.service.TetherService
 import com.finnuen.finnphone.ui.FinnPhoneTheme
@@ -218,7 +219,9 @@ class MainActivity : ComponentActivity() {
     lifecycleScope.launch {
       busy = true
       when (val outcome = Link.connect(target.host, target.port, pin, Settings.deviceName)) {
-        is Link.Outcome.Ok -> Unit
+        // The connection outlives the screen: a foreground service keeps it
+        // (and its notification) alive when the app goes to the background.
+        is Link.Outcome.Ok -> LinkService.start(this@MainActivity)
         is Link.Outcome.NeedPin -> pinTarget = target
         is Link.Outcome.Failed -> Link.message.value = outcome.reason
       }
@@ -275,6 +278,7 @@ class MainActivity : ComponentActivity() {
     stopMirror()
     stopCamera()
     stopTether()
+    LinkService.stop(this)
     Link.disconnect()
   }
 

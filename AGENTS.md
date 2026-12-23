@@ -81,6 +81,7 @@ Needed, and the build says which one is missing rather than half-succeeding:
 | `android\...\capture\H264Encoder.kt` | the one encoder both captures feed: profile fallback, bitrate, drain |
 | `android\...\service\MirrorService.kt` | foreground service that owns the screen capture |
 | `android\...\service\CameraService.kt` | foreground service that owns the camera stream |
+| `android\...\service\LinkService.kt` | foreground service that keeps the connection alive in the background |
 | `android\...\service\TetherService.kt` | VpnService + hev, the internet side |
 | `android\...\service\ControlService.kt` | accessibility gestures, input side |
 | `android\...\ui\HomeScreen.kt` | the whole phone UI |
