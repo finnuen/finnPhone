@@ -105,11 +105,13 @@ read it. Never edit a version anywhere else.
 
 - `finnPhone.exe --selftest` (also run by `.\build.ps1`): base64, hex, an HMAC
   vector, NV12 black and white, the settings shapes, a real socket pairing round
-  trip, and a SOCKS5 CONNECT plus a UDP-in-TCP datagram relayed to local echo
-  servers. Writes `%LOCALAPPDATA%\finnPhone\selftest.txt`, exits non-zero on
-  failure.
+  trip, a file sent through that connection and read back from disk, and a
+  SOCKS5 CONNECT plus a UDP-in-TCP datagram relayed to local echo servers.
+  Writes `%LOCALAPPDATA%\finnPhone\selftest.txt`, exits non-zero on failure.
 - `android:testDebugUnitTest`: protocol parsing and the base64/HMAC primitives,
-  plain JVM, no device needed.
+  the line reader with payloads that contain newlines or exceed its buffer, the
+  transfer history's line format, and the camera crop/quarter-turn matrices
+  against a SurfaceTexture matrix a phone reported. Plain JVM, no device needed.
 - `tools\capture-window.ps1` grabs the exe's client area to a PNG and prints how
   many colours it holds. It copies from the screen, not `PrintWindow`, because
   the picture is drawn into a memory buffer and blitted. With nothing connected
@@ -270,17 +272,19 @@ dimensions restarts the capture in `CameraService.kt`.
 
 1. **TLS.** The link is plaintext on the local network; the PIN and the token are
    the only check. This is the one security debt: fix it before a public release.
-2. The update check in both programs.
-3. Rotation: the encoder is not rebuilt when the phone turns; the picture keeps
-   the size it started with.
-4. A session does not move between Wi-Fi and the cable while it is running. The
+2. Rotation: the encoder is not rebuilt when the phone turns; the picture keeps
+   the size it started with, so it stretches.
+3. A session does not move between Wi-Fi and the cable while it is running. The
    transport is chosen when Connect is tapped, preferring the cable.
-5. Control over the cable uses the same accessibility gestures as over Wi-Fi, not
+4. Control over the cable uses the same accessibility gestures as over Wi-Fi, not
    the smoother `InputManager` injection a cable-side helper would allow. Drags
    are sent as one swipe when the mouse is released rather than tracked live.
-6. Copying on the phone only reaches the computer as the focused field's text:
+5. Copying on the phone only reaches the computer as the focused field's text:
    Android 10+ hides the clipboard from background apps, so a copy made in
    another app cannot be read. Pasting the other way is unlimited.
+6. File transfers have no resume and no size limit: a dropped link means the
+   file goes again from the start, and a huge file holds the control link's
+   writer for its whole trip (the link stays up, keepalives just wait).
 
 ## Gotchas
 

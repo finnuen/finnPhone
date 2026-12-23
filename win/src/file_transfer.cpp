@@ -237,7 +237,8 @@ bool ReceiveFileFromPhone(Conn& conn, const std::string& name, uint64_t size) {
   char buffer[64 * 1024];
   uint64_t left = size;
   uint64_t got = 0;
-  bool ok = true;
+  bool ok = true;    // every byte came off the wire
+  bool wrote = true; // and went to disk
   while (left > 0) {
     DWORD want = (DWORD)std::min<uint64_t>(left, sizeof(buffer));
     if (!conn.ReadExact(buffer, want, 0)) {
@@ -248,6 +249,7 @@ bool ReceiveFileFromPhone(Conn& conn, const std::string& name, uint64_t size) {
       DWORD written = 0;
       if (!WriteFile(file, buffer, want, &written, nullptr) || written != want) {
         LogLine("file: write failed, keeping the connection in step");
+        wrote = false;
         CloseHandle(file);
         file = INVALID_HANDLE_VALUE;
       }
@@ -258,8 +260,14 @@ bool ReceiveFileFromPhone(Conn& conn, const std::string& name, uint64_t size) {
   }
   if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
   SetTransferText("");
-  if (ok && !target.empty()) LogLine("file: saved %s", WideToUtf8(target).c_str());
-  return ok;
+  if ((!ok || !wrote) && !target.empty()) {
+    // A half file under the real name is worse than none: it looks whole.
+    DeleteFileW(target.c_str());
+    LogLine("file: dropped the incomplete %s", WideToUtf8(target).c_str());
+  } else if (ok && !target.empty()) {
+    LogLine("file: saved %s", WideToUtf8(target).c_str());
+  }
+  return ok && wrote;
 }
 
 void AnswerPickFolderRequest(HWND hwnd) {

@@ -6,8 +6,8 @@ Android        :  https://github.com/finnuen/finnPhone/releases/latest/download/
 
 # finnPhone
 
-Your phone's internet through your computer's cable, and your phone's screen on
-the computer. Two programs, one repository:
+Your phone's internet through your computer's cable, and your phone's screen or
+camera on the computer. Two programs, one repository:
 
 - **finnPhone.exe** — Windows 10/11. Gives the phone a way out to the network
   through its own connection, and shows the phone's screen or camera.
@@ -125,6 +125,10 @@ the window is minimised, and has no borders to crop.
   you copied in another app.
 - The link is not encrypted yet: it is plain on the local network, guarded only
   by the PIN and the token. Do not use it on a network you do not trust.
+- A file transfer has no resume: if the connection drops mid-file, the phone
+  deletes its half-written copy and the computer sends it again from the start.
+- Turning the phone while a capture runs keeps the picture's starting shape, so
+  the picture stretches until the capture is restarted.
 
 ## Licence
 

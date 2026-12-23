@@ -12,8 +12,8 @@ starts only after a header line has been read. Floats are decimal text.
 | 5320 | UDP | discovery broadcast, PC → phone |
 | 5321 | TCP | control: auth, screen size, commands, input |
 | 5322 | TCP | video: H.264 access units, phone → PC |
-| 5323 | TCP | tether: SOCKS5 for the phone's traffic (milestone 4) |
-| 5324 | TCP | input helper over USB (milestone 3, PC side listens) |
+| 5323 | TCP | tether: SOCKS5 for the phone's traffic |
+| 5324 | TCP | input helper over USB - reserved: the tunnel maps it, but input goes through the control link |
 
 Every connection carries its own authentication. The phone opens the control
 connection first and gets a session id (`sid`) which the other connections
