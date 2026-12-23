@@ -26,6 +26,7 @@ import com.finnuen.finnphone.net.Discovery
 import com.finnuen.finnphone.net.FileTransfer
 import com.finnuen.finnphone.net.Link
 import com.finnuen.finnphone.net.Proto
+import com.finnuen.finnphone.net.TransferLog
 import com.finnuen.finnphone.net.Updates
 import com.finnuen.finnphone.service.CameraService
 import com.finnuen.finnphone.service.ControlService
@@ -107,6 +108,7 @@ class MainActivity : ComponentActivity() {
         var controlEnabled by remember { mutableStateOf(ControlService.isEnabledIn(this@MainActivity)) }
         val updateAvailable by Updates.available.collectAsState()
         val transferStatus by FileTransfer.status.collectAsState()
+        val transferLog by TransferLog.entries.collectAsState()
         LaunchedEffect(Unit) { Updates.check(this@MainActivity) }
         LaunchedEffect(Unit) {
           while (true) {
@@ -131,6 +133,7 @@ class MainActivity : ComponentActivity() {
             cameraMaxZoom = cameraMaxZoom,
             cameraCropName = CameraControl.cropNames[cameraState.crop],
             transferStatus = transferStatus,
+            transferLog = transferLog,
             controlEnabled = controlEnabled,
             updateAvailable = updateAvailable,
             onConnect = { pc -> connect(pc, null) },
@@ -141,6 +144,7 @@ class MainActivity : ComponentActivity() {
             onRotateCamera = { CameraControl.rotate() },
             onCropCamera = { CameraControl.cycleCrop() },
             onZoomCamera = { CameraControl.setZoom(it) },
+            onClearTransfers = { TransferLog.clear() },
             onToggleTether = { if (tetherRunning) stopTether() else startTether() },
             onEnableControl = { openAccessibilitySettings() },
             onOpenUpdate = { Updates.open(this@MainActivity) },
@@ -203,7 +207,9 @@ class MainActivity : ComponentActivity() {
       return
     }
     lifecycleScope.launch(Dispatchers.IO) {
-      for (uri in uris) FileTransfer.upload(this@MainActivity, uri)
+      uris.forEachIndexed { i, uri ->
+        FileTransfer.upload(this@MainActivity, uri, i + 1, uris.size)
+      }
     }
   }
 

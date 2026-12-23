@@ -84,7 +84,8 @@ back); turn that off in *File* if you would rather it went to the taskbar.
 Files go both ways as well: drop a file or a folder on the window and it lands
 in `Download/finnPhone` on the phone (folders keep their tree), and sharing a
 file from any Android app into finnPhone saves it on the computer - the first
-one asks which folder, and the answer is remembered.
+one asks which folder, and the answer is remembered. A notification shows the
+transfer with its progress, and the app keeps the list of files that moved.
 
 The mirror decodes on the GPU by default (*View → GPU decoding* turns that off),
 and the phone sends a 1920-long-edge picture when the computer can decode it,

@@ -20,6 +20,8 @@ object FileTransfer {
 
   fun init(context: Context) {
     appContext = context.applicationContext
+    TransferNotice.init(context)
+    TransferLog.init(context)
   }
 
   // The computer sends a relative path; it is kept, minus anything that could
@@ -62,6 +64,7 @@ object FileTransfer {
 
       if (uri != null) {
         var got = 0L
+        val leaf = safe!!.substringAfterLast('/')
         val ok = context!!.contentResolver.openOutputStream(uri)?.use { out ->
           val buffer = ByteArray(64 * 1024)
           while (got < size) {
@@ -69,8 +72,9 @@ object FileTransfer {
             if (!reader.readExact(buffer, 0, want)) return@use false
             out.write(buffer, 0, want)
             got += want
-            status.value = "Receiving ${safe!!.substringAfterLast('/')} " +
-                "${got * 100 / maxOf(size, 1L)}%"
+            val percent = (got * 100 / maxOf(size, 1L)).toInt()
+            status.value = "Receiving $leaf $percent%"
+            TransferNotice.progress("Receiving", "$leaf  $percent%", percent)
           }
           true
         } ?: false
@@ -92,8 +96,10 @@ object FileTransfer {
       }
     } finally {
       status.value = ""
+      TransferNotice.clear()
     }
 
+    TransferLog.record(sent = false, name = safe ?: name, bytes = size, ok = saved)
     if (saved) {
       Link.send("FILESAVED " + b64Encode(safe!!))
     } else {
@@ -103,8 +109,8 @@ object FileTransfer {
   }
 
   // Sends a file another app shared into finnPhone. False when there is no
-  // session or the stream failed.
-  fun upload(context: Context, uri: Uri): Boolean {
+  // session or the stream failed. [index]/[total] are only for the wording.
+  fun upload(context: Context, uri: Uri, index: Int = 1, total: Int = 1): Boolean {
     var name = "shared"
     var size = -1L
     try {
@@ -132,13 +138,20 @@ object FileTransfer {
         size = cached.length()
         input = cached.inputStream()
       }
-      val sent = Link.sendFile(name, size, input!!) { done, total ->
-        status.value = "Sending $name ${done * 100 / maxOf(total, 1L)}%"
+      val sent = Link.sendFile(name, size, input!!) { done, total_bytes ->
+        val percent = (done * 100 / maxOf(total_bytes, 1L)).toInt()
+        status.value = "Sending $name ($index/$total) $percent%"
+        TransferNotice.progress(
+            "Sending", "$name  ($index/$total)  $percent%", percent)
       }
       status.value = if (sent) "Sent $name" else ""
+      TransferLog.record(sent = true, name = name, bytes = size, ok = sent)
+      TransferNotice.clear()
       return sent
     } catch (e: Exception) {
       status.value = "Sending $name failed: ${e.message}"
+      TransferLog.record(sent = true, name = name, bytes = size, ok = false)
+      TransferNotice.clear()
       return false
     } finally {
       try {

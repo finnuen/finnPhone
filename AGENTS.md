@@ -72,6 +72,8 @@ Needed, and the build says which one is missing rather than half-succeeding:
 | `win\src\file_transfer.cpp` | files both ways: dropped files to the phone, shared files from it |
 | `android\...\net\LineReader.kt` | lines and raw byte runs from one stream - FILE payloads depend on it |
 | `android\...\net\FileTransfer.kt` | writes received files to Download/finnPhone, uploads shared ones |
+| `android\...\net\TransferNotice.kt` | the transfer's progress notification (throttled) |
+| `android\...\net\TransferLog.kt` | the sent/received history, one text file across launches |
 | `android\...\net\` | discovery, control link, video writer, protocol primitives |
 | `android\...\capture\ScreenCapture.kt` | MediaProjection → MediaCodec |
 | `android\...\capture\CameraCapture.kt` | Camera2 → MediaCodec; the lens and the picture size |

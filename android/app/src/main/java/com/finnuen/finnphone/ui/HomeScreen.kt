@@ -30,11 +30,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.finnuen.finnphone.BuildConfig
 import com.finnuen.finnphone.net.Discovery
 import com.finnuen.finnphone.net.Link
+import com.finnuen.finnphone.net.TransferLog
 
 @Composable
 fun HomeScreen(
@@ -50,6 +52,7 @@ fun HomeScreen(
     cameraMaxZoom: Float,
     cameraCropName: String,
     transferStatus: String,
+    transferLog: List<TransferLog.Entry>,
     controlEnabled: Boolean,
     updateAvailable: String?,
     onConnect: (Discovery.Pc) -> Unit,
@@ -60,6 +63,7 @@ fun HomeScreen(
     onRotateCamera: () -> Unit,
     onCropCamera: () -> Unit,
     onZoomCamera: (Float) -> Unit,
+    onClearTransfers: () -> Unit,
     onToggleTether: () -> Unit,
     onEnableControl: () -> Unit,
     onOpenUpdate: () -> Unit,
@@ -222,6 +226,35 @@ fun HomeScreen(
       if (transferStatus.isNotEmpty()) {
         Spacer(Modifier.height(16.dp))
         Text(transferStatus, style = MaterialTheme.typography.bodyMedium)
+      }
+
+      if (transferLog.isNotEmpty()) {
+        Spacer(Modifier.height(20.dp))
+        Card(Modifier.fillMaxWidth()) {
+          Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text("Files", style = MaterialTheme.typography.titleSmall)
+              Spacer(Modifier.weight(1f))
+              TextButton(onClick = onClearTransfers) { Text("Clear") }
+            }
+            for (entry in transferLog.take(6)) {
+              Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    (if (entry.sent) "\u2191 " else "\u2193 ") + entry.name,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (entry.ok) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.error,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f))
+                Text(
+                    android.text.format.Formatter.formatShortFileSize(
+                        LocalContext.current, entry.bytes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }
+            }
+          }
+        }
       }
 
       if (updateAvailable != null) {
