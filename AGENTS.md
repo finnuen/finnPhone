@@ -285,6 +285,22 @@ dimensions restarts the capture in `CameraService.kt`.
 6. File transfers have no resume and no size limit: a dropped link means the
    file goes again from the start, and a huge file holds the control link's
    writer for its whole trip (the link stays up, keepalives just wait).
+7. If the computer's receive folder is deleted, read-only or unwritable, an
+   incoming phone-to-computer file is still read off the link to keep it in
+   step, then discarded with only a log line — it does not fall back to
+   Downloads. Accepted from the 1.10 audit; do not fix unless asked.
+8. The phone-to-computer share direction has not been proven on a real
+   `content://` share: the computer's receive half is in `--selftest`, the
+   phone's upload half was only exercised up to reading the URI (a synthetic
+   test cannot grant a URI the way a real share does).
+9. One transfer in each direction at once overwrites the other's progress
+   text on `TransferNotice` (phone) and the status line (computer):
+   last writer wins. Cosmetic only.
+10. While the save-folder picker is open, the control thread waits (up to
+    120 s) and the phone's write pauses on backpressure; cancelling falls
+    back to Downloads without remembering the choice.
+11. The transfer history (`transfers.txt`) grows without limit — one line
+    per transfer, by design. Only *Clear* on the phone empties it.
 
 ## Gotchas
 
